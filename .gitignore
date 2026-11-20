@@ -1,0 +1,42 @@
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Installed dependencies and generated builds
+node_modules/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+
+# Runtime data, caches, logs and generated reports
+backend/data/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+coverage/
+playwright-report/
+test-results/
+*.log
+*.sqlite*
+*.db
+.qa/
+.local/
+output/
+tmp/
+*.zip
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# App-local downloaded runtimes
+.runtime/

@@ -1,0 +1,40 @@
+{
+  "name": "hengxing-future",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node tests/browser.mjs",
+    "test:landing": "node tests/landing-browser.mjs",
+    "test:backend": ".venv/Scripts/python -m pytest backend/tests -q",
+    "test:full": "node tests/full-trip-browser.mjs",
+    "test:chat": "node tests/chat-features.mjs",
+    "test:conversation": "node tests/conversation-browser.mjs",
+    "test:memory": "node tests/memory-browser.mjs",
+    "test:query-ui": "node tests/query-flow-browser.mjs",
+    "test:weather-ui": "node tests/weather-risk-browser.mjs",
+    "test:conflict-ui": "node tests/conflict-browser.mjs",
+    "test:platform": ".venv/Scripts/python -m pytest backend/tests/test_platform.py -q",
+    "test:platform-ui": "node tests/platform-browser.mjs",
+    "test:result-ui": "node tests/run-result-ui.mjs",
+    "setup": "python scripts/setup.py",
+    "start": "python scripts/run.py"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "vite": "^6.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
