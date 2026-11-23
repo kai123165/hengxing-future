@@ -1,0 +1,167 @@
+/* Shared interface refinements: keep the existing travel workspace identity. */
+:root {
+  --green: #176b58;
+  --green-dark: #105342;
+  --muted: #62766c;
+  --border: #dfe7e2;
+  --sidebar: #f4f7f5;
+  --soft: #edf4ef;
+  --ink: #223d33;
+  --ink-secondary: #536d60;
+  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+}
+.live-app { color: var(--ink); background: #fff; }
+.live-app ::selection { background: #cce6d9; color: #153d2d; }
+.live-app input, .live-app textarea { caret-color: var(--green); }
+.live-app ::-webkit-scrollbar-thumb { background: #b7c8be; }
+.live-app button:focus-visible, .live-app a:focus-visible,
+.live-app input:focus-visible, .live-app select:focus-visible {
+  outline: 2px solid var(--green); outline-offset: 3px;
+}
+.live-app .primary-sidebar {
+  position: relative; transform: none; width: 212px; padding: 28px 16px 16px;
+  background: var(--sidebar); border-color: var(--border);
+}
+.live-app .brand { margin: 0 6px 38px; gap: 10px; }
+.live-app .brand > span:last-child { font-size: 20px; color: #1d3d31; }
+.live-app .brand small { font-size: 8px; letter-spacing: 2.5px; color: #567262; }
+.live-app .logo-emblem { width: 37px; height: 40px; border-radius: 12px; box-shadow: none; }
+.live-app .workspace-label { color: #647b6f; font-size: 11px; margin: 0 12px 16px; }
+.live-app .primary-sidebar nav { gap: 5px; }
+.live-app .primary-sidebar nav > button {
+  min-height: 46px; padding: 12px; gap: 12px; font-size: 13px; color: #536d60; border-radius: 8px;
+}
+.live-app .primary-sidebar nav > button > svg { color: #6c8377; }
+.live-app .primary-sidebar nav > button:hover { background: #e9efeb; color: #234f3b; }
+.live-app .primary-sidebar nav > button.active { background: #dcece2; color: #14563f; font-weight: 600; }
+.live-app .primary-sidebar nav > button.active > svg { color: #176b58; }
+.live-app .sidebar-note { margin: auto 0 20px; padding: 24px 12px 0; background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0; color: #527562; }
+.live-app .sidebar-note > svg { width: 22px; margin-bottom: 10px; }
+.live-app .sidebar-note b { color: #496652; font-size: 12px; }
+.live-app .sidebar-note p { color: #61766a; font-size: 11px; line-height: 1.9; }
+.live-app .sidebar-bottom { margin-top: 0; padding-top: 0; }
+.live-app .sidebar-bottom > button { padding: 12px; min-height: 44px; font-size: 12px; color: #536d60; }
+.live-app .site-header { min-height: 64px; height: 64px; padding: 0 30px; border-color: var(--border); }
+.live-app .site-header > div { display: flex; align-items: center; gap: 12px; font-size: 12px; color: #65786e; }
+.live-app .site-header b { color: #304c3e; font-size: 13px; font-weight: 600; }
+.live-app .mock-badge { background: #edf5f0; border: 0; border-radius: 5px; color: #326b52; font-size: 11px; padding: 6px 9px; }
+.live-app .mock-badge i { background: #318061; width: 5px; height: 5px; }
+.live-app .live-history { width: 244px; padding: 24px 16px 0; background: #fafcfb; border-color: var(--border); gap: 0; }
+.live-app .new-chat { min-height: 43px; font-size: 13px; font-weight: 600; border-color: #b8cdc0; color: #235e43; box-shadow: none; border-radius: 8px; }
+.session-search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 0 11px; margin-top: 14px; color: #64796c; background: #fff; }
+.session-search:focus-within { border-color: var(--green); }
+.live-app .session-search .live-input { padding: 11px 0; border: 0; border-radius: 0; background: transparent; font-size: 12px; width: 100%; }
+.live-app .session-search input::placeholder { color: #64796c; }
+.history-caption { display: flex; justify-content: space-between; padding: 25px 5px 12px; font-size: 11px; color: #60766a; }
+.history-caption > span:last-child { font-variant-numeric: tabular-nums; }
+.live-app .session-row { margin: 0 0 6px; border-radius: 8px; }
+.live-app .session-row.active { background: #e7f0ea; }
+.live-app .session-row:hover { background: #eef3ef; }
+.live-app .session-row .session-item { margin: 0; padding: 13px 8px; gap: 10px; }
+.live-app .session-row .session-item > svg { color: #6b8574; margin-top: 3px; }
+.live-app .session-row .session-item b { color: #3c5848; font-size: 12px; line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.live-app .session-row.active .session-item b { color: #185b3d; font-weight: 600; }
+.live-app .session-row .session-item small { font-size: 10px; color: #64796b; }
+.live-app .session-delete { color: #687e70; min-width: 32px; min-height: 36px; }
+.live-app .history-bottom { padding: 16px 4px; font-size: 10px; line-height: 1.8; color: #63786c; border-color: var(--border); }
+.session-empty { font-size: 12px; text-align: center; line-height: 2; padding: 24px 4px; color: #62766c; }
+.session-empty button { text-decoration: underline; color: var(--green); padding: 8px; }
+.live-app .chat-main { background: #fff; }
+.live-app .chat-topbar { min-height: 62px; padding: 0 32px; background: #fff; border-color: #e9eeeb; }
+.live-app .chat-topbar > b { font-size: 13px; color: #385542; font-weight: 600; }
+.live-app .memory-toggle, .live-app .trace-toggle { min-height: 36px; font-size: 12px; color: #536f5e; }
+.live-app .icon-button { min-height: 36px; min-width: 36px; color: #657d6d; }
+.live-app .messages-container { max-width: 1020px; padding: 36px 40px; }
+.live-app .message { gap: 14px; margin-bottom: 32px; }
+.live-app .message-name { font-size: 12px; color: #45634e; margin-bottom: 7px; }
+.live-app .message-time { color: #667d6d; font-size: 10px; }
+.live-app .message-text, .live-app .chat-markdown { color: #354f40; font-size: 14px; line-height: 1.95; }
+.live-app .message.user .message-text { background: #edf4ee; border: 0; color: #31563d; padding: 13px 18px; border-radius: 14px 3px 14px 14px; }
+.live-app .message-avatar { color: #315e49; }
+.live-app .chat-markdown h2 { color: #244533; font-size: 19px; }
+.live-app .chat-markdown h3 { color: #244533; font-size: 16px; }
+.live-app .chat-markdown th { background: #edf4ef; color: #3d5f48; }
+.live-app .welcome-screen { padding: clamp(32px, 7vh, 76px) 12px 32px; max-width: 700px; }
+.live-app .welcome-orbit { width: 62px; height: 62px; margin-bottom: 28px; border: 0; border-radius: 50%; transform: none; color: #287055; background: #eaf3ec; }
+.live-app .welcome-orbit::before { display: none; }
+.live-app .welcome-orbit > svg { transform: none; }
+.live-app .welcome-screen h1 { font-size: clamp(28px, 3vw, 38px); font-weight: 600; letter-spacing: 0; color: #254b36; line-height: 1.4; margin-top: 0; }
+.live-app .welcome-screen > p { font-size: 14px; color: #62776a; line-height: 1.9; margin-top: 18px; }
+.live-app .welcome-screen .live-welcome-actions { margin: 32px auto 0; gap: 12px; }
+.live-app .welcome-screen .live-welcome-actions button { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px 18px; font-size: 13px; min-height: 48px; }
+.live-app .welcome-screen > .live-muted { font-size: 11px; color: #657a6b; margin-top: 25px; }
+.live-app .composer-area { max-width: 1020px; padding: 12px 40px 20px; background: #fff; }
+.live-app .composer { border: 1px solid #bdcfc1; border-radius: 14px; padding: 17px 18px 13px; box-shadow: none; }
+.live-app .composer:focus-within { border-color: var(--green); box-shadow: 0 4px 18px #1b56340d; }
+.live-app .composer textarea { font-size: 14px; line-height: 1.8; min-height: 60px; color: #284635; }
+.live-app .composer textarea::placeholder { color: #677c6d; }
+.live-app .composer-help { color: #637969; font-size: 11px; }
+.live-app .send-button, .live-app .voice-button { width: 38px; height: 38px; border-radius: 9px; }
+.live-app .voice-button { color: #4e725a; background: #f4f8f4; border-color: #d6e2d8; }
+.live-app .send-button { background: var(--green); }
+.live-app .send-button:disabled { background: #dce7de; color: #69816e; }
+.live-app .voice-disclosure { color: #64796b; font-size: 10px; line-height: 1.7; margin-top: 9px; }
+.live-app .primary, .live-app .secondary { font-size: 13px; min-height: 40px; border-radius: 8px; box-shadow: none; }
+.live-app .secondary { color: #45664e; border-color: #cbdacd; }
+.live-app .feature-page { background: #f8faf8; padding: 36px 40px; }
+.live-app .feature-heading h1 { color: #254b36; font-size: 28px; font-weight: 600; }
+.live-app .feature-heading p { color: #607565; font-size: 14px; }
+.live-app .feature-heading > .overline { display: none; }
+.live-app .dashboard-metrics > div { border-radius: 12px; border-color: #dce6dd; }
+.live-app .dashboard-metrics span { color: #597360; font-size: 13px; }
+.live-app .dashboard-metrics strong { color: #2c5e40; font-variant-numeric: tabular-nums; }
+.live-app .dashboard-hero { border-radius: 16px; background: #e9f2eb; border-color: #d5e3d8; }
+.live-app .dashboard-hero h2 { color: #2e573d; }
+.live-app .dashboard-hero p { color: #587361; font-size: 14px; line-height: 1.9; }
+.live-app .trip-choice-card { background: #fff; box-shadow: none; border-color: #cbdacd; }
+.live-app .trip-choice-card p, .live-app .trip-choice-summary span { color: #5e755e; }
+.live-app .trip-choice-options > button { color: #4f684f; }
+.live-app .trip-choice-options > button small { color: #657c61; }
+.live-app .trip-choice-options > button.selected { background: #e5f0e6; color: #245936; border-color: #518763; box-shadow: none; }
+.live-app .trip-choice-heading .overline { display: none; }
+.live-app .trip-choice-close { margin-left: auto; min-width: 36px; min-height: 36px; }
+.live-app .live-input, .live-app .live-form input { border-color: #cbdacd; }
+.live-app .settings-option p, .live-app .settings-note, .live-app .settings-saved { color: #5e755f; }
+.live-app .kb-card small { color: #60765e; }
+@media (min-width: 651px) and (max-width: 1000px) {
+  .live-app .primary-sidebar { width: 188px; padding-inline: 12px; }
+  .live-app .brand > span:last-child { font-size: 18px; }
+  .live-app .live-history { display: none; }
+  .live-app .live-session-picker { max-width: 50%; min-height: 36px; color: #36563e; }
+  .live-app .live-session-add { min-height: 40px; min-width: 40px; }
+}
+@media (max-width: 650px) {
+  .live-app .primary-sidebar, .live-app .live-history { display: none; }
+  .live-app .site-header { padding: 0 16px; min-height: 56px; height: 56px; }
+  .live-app .site-header > div { display: none; }
+  .live-app .live-mobile-nav { min-height: 36px; font-size: 13px; color: #36563e; border-color: #cbdacd; }
+  .live-app .chat-topbar { min-height: 56px; padding: 0 12px; gap: 6px; }
+  .live-app .live-session-picker { max-width: 49%; min-height: 36px; font-size: 12px; color: #36563e; }
+  .live-app .live-session-add { min-width: 36px; min-height: 40px; }
+  .live-app .chat-topbar-actions { gap: 2px; }
+  .live-app .messages-container { padding: 24px 16px; }
+  .live-app .message { gap: 10px; margin-bottom: 28px; }
+  .live-app .message.user { margin-left: 10px; }
+  .live-app .message-text, .live-app .chat-markdown { font-size: 14px; }
+  .live-app .welcome-screen { padding: 24px 0 20px; }
+  .live-app .welcome-screen h1 { font-size: 28px; }
+  .live-app .welcome-screen > p { font-size: 13px; }
+  .live-app .welcome-screen .live-welcome-actions { flex-direction: column; align-items: stretch; margin-top: 24px; }
+  .live-app .welcome-orbit { margin-bottom: 22px; width: 54px; height: 54px; }
+  .live-app .composer-area { padding: 8px 12px max(12px, env(safe-area-inset-bottom)); }
+  .live-app .composer { padding: 13px; border-radius: 12px; }
+  .live-app .composer textarea { min-height: 48px; font-size: 16px; }
+  .live-app .composer-help { font-size: 10px; }
+  .live-app .voice-disclosure { font-size: 10px; }
+  .live-app .feature-page { padding: 24px 16px; }
+  .live-app .feature-heading h1 { font-size: 25px; }
+  .live-app .feature-heading p { font-size: 13px; }
+}
+@media (max-height: 740px) and (min-width: 651px) {
+  .live-app .sidebar-note { display: none; }
+  .live-app .sidebar-bottom { margin-top: auto; }
+  .live-app .welcome-screen { padding-top: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-app *, .live-app *::before, .live-app *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}

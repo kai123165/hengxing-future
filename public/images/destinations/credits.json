@@ -1,0 +1,86 @@
+[
+  {
+    "id": "qingdao",
+    "description": "青岛栈桥与小青岛",
+    "path": "/images/destinations/qingdao.jpg",
+    "author": "K.Y.K.Z.K.",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Zhanqiao_pier_with_Little_Qingdao_Isle.jpg",
+    "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/89/Zhanqiao_pier_with_Little_Qingdao_Isle.jpg/1280px-Zhanqiao_pier_with_Little_Qingdao_Isle.jpg",
+    "changes": "Wikimedia thumbnail; displayed using CSS object-fit and an overlay.",
+    "bytes": 271338
+  },
+  {
+    "id": "xian",
+    "description": "西安城墙东南角",
+    "path": "/images/destinations/xian.jpg",
+    "author": "Kevinsmithnyc",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Xian_City_Wall.jpg",
+    "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Xian_City_Wall.jpg/1280px-Xian_City_Wall.jpg",
+    "changes": "Wikimedia thumbnail; displayed using CSS object-fit and an overlay.",
+    "bytes": 290468
+  },
+  {
+    "id": "jiuzhaigou",
+    "description": "九寨沟五花海",
+    "path": "/images/destinations/jiuzhaigou.jpg",
+    "author": "Chensiyuan",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:1_jiuzhaigou_valley_wu_hua_hai_2011b.jpg",
+    "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/28/1_jiuzhaigou_valley_wu_hua_hai_2011b.jpg/1280px-1_jiuzhaigou_valley_wu_hua_hai_2011b.jpg",
+    "changes": "Wikimedia thumbnail; displayed using CSS object-fit and an overlay.",
+    "bytes": 522083
+  },
+  {
+    "id": "tianjin",
+    "description": "天津之眼与海河",
+    "path": "/images/destinations/tianjin.jpg",
+    "author": "そらみみ",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:View_of_the_Tianjin_Eye_20160824.jpg",
+    "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d6/View_of_the_Tianjin_Eye_20160824.jpg/960px-View_of_the_Tianjin_Eye_20160824.jpg",
+    "changes": "Wikimedia thumbnail; displayed using CSS object-fit and an overlay.",
+    "bytes": 182824
+  },
+  {
+    "id": "xian-bell",
+    "description": "西安钟楼夜景",
+    "path": "/images/destinations/xian-bell.jpg",
+    "author": "TarnishedPath",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Xi%27an_Bell_Tower_at_night.jpg",
+    "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Xi%27an_Bell_Tower_at_night.jpg/1280px-Xi%27an_Bell_Tower_at_night.jpg",
+    "changes": "Wikimedia thumbnail; displayed using CSS object-fit and an overlay.",
+    "bytes": 327729
+  },
+  {
+    "id": "tianjin-river",
+    "description": "天津海河市区夜景",
+    "path": "/images/destinations/tianjin-river.jpg",
+    "author": "Niklas Dougherty",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Tianjin_Haihe_river_downtown.jpg",
+    "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bb/Tianjin_Haihe_river_downtown.jpg/960px-Tianjin_Haihe_river_downtown.jpg",
+    "changes": "Wikimedia thumbnail; displayed using CSS object-fit and an overlay.",
+    "bytes": 338164
+  },
+  {
+    "id": "qingdao-rooftops",
+    "description": "青岛红瓦老城与海岸",
+    "path": "/images/destinations/qingdao-rooftops.jpg",
+    "author": "Hat Trick",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "source": "https://unsplash.com/photos/an-aerial-view-of-a-city-with-red-roofs-obeOYXrKv7w",
+    "download": "https://images.unsplash.com/photo-1732833416197-b3d8dcfbe058?auto=format&fit=max&fm=jpg&q=85&w=1400",
+    "changes": "Displayed with CSS object-fit and a gradient overlay.",
+    "bytes": 793484
+  }
+]

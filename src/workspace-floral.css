@@ -1,0 +1,133 @@
+.workspace-scenery{display:none}
+
+@media screen and (min-width:1024px){
+ .workspace-root:not([hidden]){height:100dvh;padding:14px;background:#e3ecda;overflow:hidden}
+ .workspace-scenery{display:block;position:fixed;inset:0;isolation:isolate;overflow:hidden;pointer-events:none;z-index:0;background:#90b2a0}
+ .workspace-scenery-landscape{position:absolute;inset:-20px;z-index:-2;background:url('/images/spring-lake.png') center 54%/cover no-repeat;transform:scale(1.025);animation:workspace-lake-drift 38s ease-in-out infinite alternate;will-change:transform;filter:saturate(.64) contrast(.9) brightness(1.05)}
+ .workspace-scenery-wash{position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,#eef4e961,#e9f2e640 52%,#eff4e84d)}
+ .workspace-scenery .landing-petal-canvas{opacity:.55}
+ .workspace-scenery .landing-flowers{opacity:.5;filter:saturate(.65)}
+ .workspace-scenery .flower-position-0,.workspace-scenery .flower-position-3{width:245px;bottom:-80px}
+ .workspace-scenery.is-still .workspace-scenery-landscape,.workspace-scenery.is-still .landing-flower-position img{animation:none}
+
+ .live-app.workspace-floral{position:relative;isolation:isolate;z-index:1;height:100%;border:1px solid #ffffff52;border-radius:20px;box-shadow:0 12px 60px #1b423114;background:#eaf1e626;--border:#527a4a22;--ink:#254737;--ink-secondary:#526d49;backdrop-filter:blur(6px) saturate(.85)}
+ .workspace-floral .primary-sidebar{width:212px;background:#f0f5e973;backdrop-filter:blur(24px) saturate(.8);border-right:1px solid #ffffff38;padding-top:28px}
+ .workspace-floral .primary-sidebar .brand{margin-bottom:32px}
+ .workspace-floral .primary-sidebar .logo-emblem{background:#22664b;box-shadow:0 5px 15px #295e3d20;border-radius:13px}
+ .workspace-floral .primary-sidebar nav{gap:5px}
+ .workspace-floral .primary-sidebar nav>button{border:1px solid transparent;color:#56714c;border-radius:9px;padding-top:13px;padding-bottom:13px;transition:background .18s,box-shadow .18s}
+ .workspace-floral .primary-sidebar nav>button:hover{background:#ffffff75;border-color:#ffffff8c}
+ .workspace-floral .primary-sidebar nav>button.active{background:#dbe9d778;color:#28583a;border-color:#bfd4b742;box-shadow:none}
+ .workspace-floral .primary-sidebar nav>button.active>svg{color:#39714a}
+ .workspace-floral .workspace-label{color:#718867;letter-spacing:1px}
+ .workspace-floral .sidebar-note{background:transparent;border:1px solid transparent;border-radius:12px;color:#5e7954;margin-top:28px;box-shadow:none}
+ .workspace-floral .sidebar-note p{color:#80936d}
+ .workspace-floral .sidebar-bottom{padding-bottom:12px}
+ .workspace-floral .main-shell,.workspace-floral .chat-workspace,.workspace-floral .chat-main{background:transparent}
+ .workspace-floral .site-header{background:#f3f8ec3b;backdrop-filter:blur(22px) saturate(.8);border-bottom:1px solid #ffffff30;height:60px;min-height:60px;padding-inline:28px}
+ .workspace-floral .site-header b{color:#2c5039;font-size:13px}
+ .workspace-floral .site-header>div:first-child{color:#77916c}
+ .workspace-floral .mock-badge{background:#e7f2dc70;border:1px solid #c2d5b650;color:#527a43;border-radius:7px}
+ .workspace-floral .live-history{width:225px;padding:22px 14px 0;background:#f2f7eb42;backdrop-filter:blur(24px) saturate(.8);border-right:1px solid #ffffff30}
+ .workspace-floral .new-chat{background:#fafff063;border:1px solid #a9c29b78;box-shadow:none;border-radius:11px;color:#386043;min-height:45px}
+ .workspace-floral .new-chat:hover{background:#f7ffec}
+ .workspace-floral .session-search{background:#fafff04d;border:1px solid #ffffff52;border-radius:11px}
+ .workspace-floral .session-search input{background:none;color:#45633e}
+ .workspace-floral .history-caption{color:#7a906c;padding-top:25px;padding-bottom:13px}
+ .workspace-floral .session-row{border:1px solid transparent;border-radius:10px;margin-bottom:7px}
+ .workspace-floral .session-row:hover{background:#fffff266}
+ .workspace-floral .session-row.active{background:#e1edd661;border-color:#c1d4b33d}
+ .workspace-floral .session-item{min-height:67px;padding:14px 12px}
+ .workspace-floral .session-item b{font-weight:500;color:#3d5d37;line-height:1.65}
+ .workspace-floral .session-item small{color:#829570}
+ .workspace-floral .session-delete{color:#809772;border-radius:6px}
+ .workspace-floral .session-delete:hover{background:#fdfef2}
+ .workspace-floral .history-bottom{color:#839474;border-color:#b9cdae66;font-size:10px;padding-block:16px}
+ .workspace-floral .chat-topbar{background:#f2f7ec21;backdrop-filter:blur(20px) saturate(.8);border-color:#ffffff26;min-height:57px;padding-inline:28px}
+ .workspace-floral .chat-topbar>b{display:block;color:#46643d}
+ .workspace-floral .chat-topbar-actions{margin-left:auto;gap:10px}
+ .workspace-floral .chat-topbar-actions>button{color:#607f50}
+ .live-app.workspace-floral .chat-scroll{background:#f6fbed15;scrollbar-color:#83a27880 transparent;scrollbar-gutter:stable both-edges}
+ .live-app.workspace-floral .messages-container{width:100%;max-width:1060px;padding:24px 32px;margin:0 auto}
+ .workspace-floral .welcome-screen{max-width:720px;margin:28px auto;padding:38px 34px 31px;border:1px solid #ffffff52;border-radius:20px;background:linear-gradient(135deg,#fafff075,#f0f6e85c);box-shadow:0 8px 32px #22432c0a;backdrop-filter:blur(24px) saturate(.8)}
+ .workspace-floral .welcome-screen h1{color:#345e3e;font-family:'STSong','SimSun',serif;font-size:33px;letter-spacing:2px;font-weight:400}
+ .workspace-floral .welcome-screen>p{color:#758965;font-size:13px;line-height:1.9}
+ .workspace-floral .welcome-orbit{background:#e4efd9;border:1px solid #d0e1bf;color:#608653;box-shadow:0 5px 24px #81a96a16}
+ .workspace-floral .live-welcome-actions .primary{background:#2a6648;box-shadow:0 4px 12px #2d5a3b12}
+ .workspace-floral .live-welcome-actions .secondary{background:#f5faed;border-color:#c6d8b8;color:#628350}
+ .workspace-floral .message{margin-bottom:26px}
+ .workspace-floral .message.assistant .message-body{border:1px solid #ffffff59;border-radius:16px;padding:15px 20px 17px;background:linear-gradient(135deg,#fbfff397,#f2f7eb85);box-shadow:0 5px 22px #25452a08;backdrop-filter:blur(22px) saturate(.8)}
+ .workspace-floral .message.assistant .message-name{color:#5f7b50}
+ .workspace-floral .message.user .message-text{background:#e1efd3ab;border:1px solid #c5dcb470;color:#355b33;box-shadow:none;backdrop-filter:blur(18px)}
+ .workspace-floral .message.user .message-name{color:#244f30;text-shadow:0 1px 5px #fffff6}
+ .workspace-floral .trip-choice-card{padding:25px 28px;border:1px solid #ffffff59;border-radius:18px;background:linear-gradient(135deg,#fbfff3a3,#eef5e782);box-shadow:0 8px 28px #244a2d0a;backdrop-filter:blur(24px) saturate(.8)}
+ .workspace-floral .trip-choice-summary{background:#dfead64d;border-color:#b9d0ab42}
+ .workspace-floral .trip-choice-heading{margin-bottom:20px}
+ .workspace-floral .trip-choice-heading h3{font-size:21px;color:#345d39}
+ .workspace-floral .trip-choice-options>button{background:#fafff070;border-color:#c6d9b775;border-radius:10px;color:#4b6742}
+ .workspace-floral .trip-choice-options>button.selected{background:#d9e9cfad;border-color:#7d9f6f99;color:#315b33}
+ .workspace-floral .trip-choice-card input{background:#ffffff75;border-color:#b4cba675;border-radius:9px;color:#3e6138}
+ .workspace-floral .query-card,.workspace-floral .conflict-card{background:#f6fbedab;border-color:#ffffff59;backdrop-filter:blur(24px);box-shadow:0 8px 28px #23482e0a}
+ .live-app.workspace-floral .composer-area{background:transparent;width:100%;max-width:1060px;padding:7px 32px 13px;margin:0 auto}
+ .workspace-floral .composer{background:linear-gradient(135deg,#fafff3a8,#eef5e78c);border:1px solid #ffffff66;border-radius:18px;box-shadow:0 8px 28px #21482e0e;backdrop-filter:blur(24px) saturate(.8);padding:15px 20px}
+ .workspace-floral .composer textarea{background:none;color:#355c36;font-size:15px;min-height:52px}
+ .workspace-floral .composer textarea::placeholder{color:#839678}
+ .workspace-floral .composer .send-button{background:#d8e8cc;color:#466d3d;border:1px solid #c0d7ae;border-radius:10px}
+ .workspace-floral .composer .send-button:not(:disabled):hover{background:#2d6746;color:#fff}
+ .workspace-floral .composer-help{color:#6a825c}
+ .workspace-floral .voice-disclosure{display:table;max-width:100%;background:transparent;border:0;border-radius:6px;padding:0 3px;margin-top:7px;color:#45663e;font-size:10px;backdrop-filter:none;text-shadow:0 1px 5px #f6fbed}
+ .workspace-floral .composer-running{background:#eaf3dfa3;border-color:#ffffff59;border-radius:10px;color:#476c3b;backdrop-filter:blur(20px)}
+ .workspace-floral .feature-page{background:#f3f9eb26;backdrop-filter:blur(15px) saturate(.8);padding:30px 32px}
+ .workspace-floral .feature-heading{background:#f9fff08c;border:1px solid #ffffff52;border-radius:16px;padding:23px 26px;box-shadow:none}
+ .workspace-floral .feature-heading h1{color:#395c38}
+ .workspace-floral .platform-heading .feature-heading{flex:1}
+ .workspace-floral .platform-heading{align-items:stretch;gap:18px}
+ .workspace-floral .dashboard-metrics>div,.workspace-floral .recent-grid>button,.workspace-floral .platform-card{background:#fafff39c;border-color:#ffffff59;box-shadow:0 6px 25px #2b4b2907}
+ .workspace-floral .execution-visual-tabs{padding:4px;border:1px solid #ffffffe0;background:#f7fcebd9;border-radius:9px;width:max-content;backdrop-filter:blur(20px)}
+ .workspace-floral .execution-visual-tabs button{background:transparent;color:#59734c;font-size:12px}
+ .workspace-floral .execution-visual-tabs button.active{background:#dcebd1;color:#315b33}
+ .workspace-floral .mission-stage{background:#0e211ff2;border-color:#8fb1978c;box-shadow:0 12px 40px #1a382e26;border-radius:14px}
+ .workspace-floral .mission-canvas,.workspace-floral-overlay .mission-canvas{max-height:clamp(390px,60vh,680px)}
+ .workspace-floral .execution-inspection,.workspace-floral .execution-detail-list>button{background:#f7fbedb3;border-color:#ffffff59;backdrop-filter:blur(20px)}
+
+ .workspace-floral-overlay{inset:14px;border:1px solid #ffffff9c;border-radius:18px;overflow:hidden;box-shadow:0 15px 60px #183c3436;background:transparent}
+ .workspace-floral-overlay .workspace-scenery{z-index:0}
+ .workspace-floral-overlay>.run-overlay-bar,.workspace-floral-overlay>.run-overlay-body{position:relative;z-index:1}
+ .workspace-floral-overlay .run-overlay-bar{background:#f6fbed8c;border-color:#ffffff52;backdrop-filter:blur(24px);color:#3c6743}
+ .workspace-floral-overlay .run-overlay-bar>span{color:#728c62}
+ .workspace-floral-overlay .run-overlay-bar button{background:#fffff477;border-color:#c5d8b6;color:#557c48;border-radius:9px}
+ .workspace-floral-overlay .run-overlay-body{background:#e6f0dd21}
+ .workspace-floral-overlay .execution-visual-tabs{width:max-content;background:#f8fcebd9;padding:4px;border:1px solid #ffffffe6;border-radius:9px;backdrop-filter:blur(20px)}
+ .workspace-floral-overlay .execution-visual-tabs button{color:#62804f;background:transparent}
+ .workspace-floral-overlay .execution-visual-tabs button.active{background:#d9e9cf;color:#305d34}
+ .workspace-floral-overlay .mission-stage{background:#0e211ff2;border-color:#8fb1978c;box-shadow:0 12px 40px #183c3438;border-radius:14px}
+ .workspace-floral-overlay .run-outcome{background:#f2fae8ed;border-color:#d4e4c8;color:#4f743f;backdrop-filter:blur(18px)}
+ .workspace-floral-overlay .run-outcome small{color:#6d895a}
+ .workspace-floral-overlay .execution-inspection,.workspace-floral-overlay .execution-detail-list>button{background:#102822f5;border-color:#8aaa8880}
+ .workspace-floral-overlay button:focus-visible{outline-color:#54835d}
+
+ @keyframes workspace-lake-drift{to{transform:scale(1.055) translateY(-.5%)}}
+}
+@media screen and (min-width:1024px) and (max-width:1280px){
+ .workspace-root:not([hidden]){padding:10px}
+ .live-app.workspace-floral{border-radius:15px}
+ .workspace-floral .primary-sidebar{width:188px;padding-inline:11px}
+ .workspace-floral .live-history{width:206px;padding-inline:12px}
+ .live-app.workspace-floral .messages-container{padding:24px}
+ .live-app.workspace-floral .composer-area{padding-inline:24px}
+ .workspace-floral .trip-choice-card{padding:23px}
+ .workspace-floral .brand>span:last-child{font-size:18px}
+ .workspace-floral .chat-topbar{padding-inline:23px}
+ .workspace-floral .chat-topbar>b{max-width:42%}
+ .workspace-floral-overlay{inset:10px}
+}
+@media screen and (min-width:1024px) and (max-height:820px){
+ .workspace-floral .sidebar-note{display:none}
+ .workspace-floral .primary-sidebar .brand{margin-bottom:24px}
+ .workspace-floral .primary-sidebar{padding-top:22px}
+ .workspace-floral .composer{padding-top:14px;padding-bottom:14px}
+ .workspace-floral .composer textarea{min-height:43px}
+ .workspace-floral .welcome-screen{margin-top:12px;padding-top:28px;padding-bottom:26px}
+}
+@media(prefers-reduced-motion:reduce){.workspace-scenery-landscape,.workspace-scenery .landing-flower-position img{animation:none!important}}
+@media print{.workspace-scenery{display:none!important}}

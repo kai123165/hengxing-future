@@ -1,0 +1,205 @@
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+import re
+
+def cell(value):return str(value or '待确认').replace('|','／').replace('\n','；')
+def table(headers,rows):
+    return ['\n'.join(['| '+' | '.join(headers)+' |','| '+' | '.join('---' for _ in headers)+' |',*['| '+' | '.join(cell(v) for v in row)+' |' for row in rows]])]
+def bullets(items):return ['- '+str(v) for v in items]
+def para_blocks(blocks):
+    lines=[]
+    for b in blocks:
+        lines.extend(['### '+b.title,b.recommendation,'**取舍与适合人群：** '+b.tradeoffs,'**费用与预订：** '+b.price_note])
+    return lines
+
+def rail_sections(plan):
+    lines=[]
+    if not plan.rail_journeys:
+        return ['> **乘车信息待补全**\n> '+('；'.join(plan.rail_query_notes) if plan.rail_query_notes else '此路书尚无可核实的结构化车次。请重新规划以查询目标日期的往返班次，不能把“坐高铁”视为已经落实的交通方案。')]
+    for direction,label in [('outbound','去程'),('return','返程')]:
+        journeys=[j for j in plan.rail_journeys if j.direction==direction]
+        lines+=['### '+label+'具体车次']
+        if not journeys:
+            lines+=['> **乘车信息待补全**\n> '+label+'没有获得可核实的班次；请复查目标日期和车站，不以其他日期班次代替。']
+            continue
+        recommended=next((j for j in journeys if j.recommended),None)
+        if recommended:
+            details=['**'+s.train_code+'**，'+s.departure.strftime('%Y-%m-%d %H:%M')+' 从'+s.from_station+'出发，'+s.arrival.strftime('%Y-%m-%d %H:%M')+' 抵达'+s.to_station for s in recommended.segments]
+            lines+=['> **乘车重点**\n> 建议'+label+'：'+'；换乘后乘 '.join(details)+'。'+recommended.transfer_note+'。班次与席别以再次核对及成功购票为准。']
+        else:
+            lines+=['> **乘车信息待补全**\n> 本方向查到班次，但尚无同时满足人数、日期和规划换乘余量的建议方案。下列是候选信息，不代表可以直接购买。']
+        rows=[]
+        for i,j in enumerate(journeys[:3]):
+            tag='建议班次' if j.recommended else f'备选 {i+1}'
+            for n,s in enumerate(j.segments,1):
+                fares='；'.join(('建议 ' if s.suggested_seat==seat.name else '')+f'{seat.name}：'+('票价待确认' if seat.price_cents is None else f'¥{seat.price_cents/100:,.2f}')+'，余票 '+seat.availability for seat in s.seats) or '席别、票价和余票未返回'
+                arrival=s.arrival.strftime('%H:%M')+(f'（{s.arrival:%m-%d} 到达）' if s.arrival.date()!=s.departure.date() else '')
+                rows.append([tag+f' · 第{n}段',s.train_code,s.departure.strftime('%Y-%m-%d'),s.from_station+' → '+s.to_station,s.departure.strftime('%H:%M')+' → '+arrival,s.duration,fares])
+            lines+=['- '+tag+'：'+j.transfer_note+'；'+j.availability_note+'。']
+        lines+=table(['方案 / 车段','车次','乘车日期','出发站 → 到达站','发车 → 到达','历时','席别 / 单人票价 / 余票'],rows)
+        stamp=datetime.fromisoformat(journeys[0].queried_at).astimezone(timezone(timedelta(hours=8))).strftime('%Y-%m-%d %H:%M')
+        lines+=['查询时间：'+stamp+'（北京时间）。余票数字为查询快照；“无”不是有票，“候补”不代表能够上车。']
+    lines+=['### 铁路查询范围与待核实事项',*bullets(plan.rail_query_notes)]
+    return lines
+
+def render_pending_routes(plan, report):
+    """Keep confirmed inputs and source facts when a complete schedule cannot be checked."""
+    req=plan.requirements
+    lines=[f'# {req.origin} ↔ {req.destination} · 接驳待核实草案',
+           f'{req.departure} — {req.returning} · {req.people} 人 · {req.rooms} 间房 · 预算 ¥{req.budget_cents/100:,.2f}',
+           '> **仍需确认接驳**\n> 以下保留本次车次和费用记录。当天游览顺序和起止时刻需要在接驳核实后再排。',
+           '## 待核实路段',
+           *bullets([issue['detail'] for issue in report['issues'] if issue['code']=='SCHEDULE_DATA_MISSING']),
+           '## 已查车次',*rail_sections(plan),
+           '## 已核对的费用与待核实项',
+           *table(['项目','全员小计','来源'],[[c.label,'待核实' if c.unit_cents is None else f'¥{c.unit_cents*c.quantity/100:,.2f}',
+                {'real':'查询报价','estimate':'有依据的估算上限','unknown':'待核实'}.get(c.reliability,'待核实')] for c in plan.costs]),
+           f'**已列金额小计 ¥{report["total_cents"]/100:,.2f}。** 待核实项目尚未计入，全程金额以核实后的安排为准。']
+    return '\n\n'.join(lines)
+
+
+def render(plan,report,evidence,*,enforce_quality=True):
+    from .quality import reconcile
+    if enforce_quality:plan,_=reconcile(plan,evidence)
+    if plan.computation.get('engine') and plan.computation.get('status') not in ('FEASIBLE','OPTIMAL'):
+        raise ValueError('不能把未求解成功的时间表发布为完整路书')
+    from .journey_time import lodging_nights
+    r=plan.requirements;days=(r.returning-r.departure).days+1;nights=lodging_nights(r,plan.rail_journeys)
+    activities=sorted(plan.activities,key=lambda a:a.start.isoformat());by_day=defaultdict(list)
+    for a in activities:
+        for offset in range((a.end.date()-a.start.date()).days+1):by_day[a.start.date()+timedelta(days=offset)].append(a)
+    guides={g.date:g for g in plan.daily_guides};dates=[r.departure+timedelta(days=i) for i in range(days)]
+    lines=[f'# {r.origin} ↔ {r.destination} · {days}天{r.people}人旅行路书',f'{r.departure} — {r.returning} · {r.people} 人 · {r.rooms} 间房 × {nights} 晚 · 全程预算 ¥{r.budget_cents/100:,.0f}',
+        '> **先给结论**\n> '+plan.summary.replace('\n','\n> '),f'**住宿基地：** {plan.base}',
+        '## 一、路线总览：每天一个方向']
+    if place:=r.destination_location:
+        source='[景区官方到达方式]('+place.source+')' if place.source=='https://www.jiuzhai.com/intelligent-service/arrival-mode' else place.source
+        lines.insert(2,f'**目的地：** {place.name}（{place.region}）。地点来源：{source}。')
+    if report.get('budget_overrun'):
+        over=max(0,-report['remaining_cents'])/100
+        lines.insert(2,f'> **预算提醒**\n> 当前已列费用 ¥{report["total_cents"]/100:,.2f}，原预算 ¥{r.budget_cents/100:,.2f}，预计超出 **¥{over:,.2f}**。')
+    if plan.time_skeleton:
+        lines.insert(2,f'**实际可在目的地停留：** {datetime.fromisoformat(plan.time_skeleton["arrival"]):%m-%d %H:%M} 至 {datetime.fromisoformat(plan.time_skeleton["leaving"]):%m-%d %H:%M}；酒店按实际 {nights} 晚核算，列车过夜不重复计入酒店。')
+    if plan.time_skeleton.get('partial'):
+        lines[0]+=' · 基础草案'
+        lines.insert(2,'> **部分安排待落实**\n> 下列时间表仅列已完成排程的部分；酒店接驳和部分活动尚未落实，不能将此草案视为全程已确认。')
+    rows=[]
+    for i,d in enumerate(dates):
+        g=guides.get(d);aa=by_day[d]
+        rows.append([f'Day {i+1} · {d}',g.theme if g else '当日行程',' → '.join(a.title for a in aa),'；'.join(g.practical_tips[:2]) if g else '车次、开放及预约需复查','；'.join(g.cutbacks[:2]) if g else '疲劳或晚到时减少最后一个非必要点位'])
+    lines+=table(['日期','主区域 / 主题','核心安排','预订与现场提醒','可删减'],rows)
+    lines+=['## 二、天气策略与穿衣准备',plan.weather_strategy]
+    weather=report.get('weather',{})
+    if weather.get('risks') or weather.get('alerts'):
+        rows=[]
+        for risk in weather.get('risks',[]):rows.append([risk['date']+('白天' if risk['period']=='day' else '夜间'),'、'.join(risk['hazards']),'高风险' if risk['level']=='high' else '需调整','来自本次天气预报'])
+        for alert in weather.get('alerts',[]):rows.append([alert['start']+' 至 '+(alert['end'] or '失效时间未提供'),alert['headline'],alert['severity'],alert['issuer']])
+        lines+=['### 本次异常天气与调整依据',*table(['时间','天气信号','风险','来源'],rows)]
+        for a in activities:
+            if a.weather_precautions:lines+=['- '+a.start.strftime('%m-%d %H:%M')+' '+a.title+'：'+'；'.join(a.weather_precautions)]
+    if weather.get('missing_dates'):lines+=['天气待确认日期：'+'、'.join(weather['missing_dates'])+'。']
+    if weather and weather.get('alert_status')!='checked':lines+=['官方天气预警未查询成功，当前风险检查依据已取得的预报。']
+    elif weather and any(i['code']=='WEATHER_FUTURE_ALERTS_UNKNOWN' for i in weather.get('issues',[])):lines+=['已查询当前有效预警；未来日期的预警状态尚不能确认。']
+    if weather.get('alerts'):lines+=weather.get('attributions',[])
+    if plan.weather_options:lines+=table(['天气或体力信号','影响','调整方式','额外费用'],[[w.signal,w.impact,w.adjustment,w.cost_impact] for w in plan.weather_options])
+    else:lines+=table(['情况','安排策略','费用说明'],[['降雨或路面湿滑','缩短海岸和坡路活动，优先休息或经核实的室内候选','替代门票、交通费用另行确认'],['大风或体感偏冷','减少海边停留，避免在未核实开放条件下上山','不要预先支付无法退改的项目']])
+    lines+=['### 穿衣与随身物品',*bullets(plan.packing_list or ['随身携带有效身份证件及预订信息。','按预报准备防风外套、分层衣物和防滑鞋。','携带充电设备、饮水和个人常用物品。'])]
+    for i,d in enumerate(dates):
+        g=guides.get(d);aa=by_day[d]
+        lines+=[f'## Day {i+1} · {d}｜'+(g.theme if g else '当日安排'),'> **今日主线**\n> '+(g.overview if g else f'以当日已安排的 {len(aa)} 个时间段为主，不增加未核实的赶场项目；先落实交通，保留用餐和休息。')]
+        rows=[]
+        for a in aa:
+            transit=a.transportation or ('接驳耗时待确认，请按地图实查后调整' if a.transfer_minutes is None else f'接驳 {a.transfer_minutes} 分钟，另留 {a.buffer_minutes} 分钟缓冲')
+            from .timing import fixed
+            if plan.schedule_mode=='flexible':
+                from .autotime import anchor as fixed
+            shown_start=max(a.start,datetime.combine(d,datetime.min.time(),a.start.tzinfo))
+            shown_end=min(a.end,datetime.combine(d+timedelta(days=1),datetime.min.time(),a.end.tzinfo))
+            time=shown_start.strftime('%H:%M')+'—'+('24:00' if shown_end.date()>d else shown_end.strftime('%H:%M'))
+            if a.start.date()<d:time+='（接续前一晚）'
+            if not fixed(a) and not a.transfer_before_start:time=(a.time_label or time)+'（参考，含短途接驳）'
+            rows.append([time,a.title,transit,(a.cost_notes or '费用待确认')+'；'+(a.reservation or '开放、预约和退改规则需核实'),a.reason])
+        lines+=table(['时间','安排','交通 / 步行','费用 / 预约','为什么这样排'],rows)
+        lines+=['### 现场删减：晚到或累了怎么办',*bullets(g.cutbacks if g else list(dict.fromkeys(a.alternative for a in aa)))]
+        lines+=['### 雨天 / 大风备选',*bullets(g.rain_plan if g else ['遇到不适合户外的天气，优先取消非必要海边或上山安排；室内候选要先核实开放与费用。'])]
+        tips=(g.practical_tips if g else [])+[f'{a.title}：'+t for a in aa for t in a.practical_tips]
+        if tips:lines+=['### 当天贴士',*bullets(list(dict.fromkeys(tips)))]
+        if tips:lines+=['> **贴心提醒**\n> '+tips[0]]
+    lines+=['## 三、住在哪里：区域、交通与房间取舍',f'本次住宿口径为 **{r.rooms} 间 × {nights} 晚，共 {r.rooms*nights} 间夜**。地点信息不代表目标日期有房，必须核对独立房间数量、入住时间、税费与退改条款。']
+    lines+=para_blocks(plan.stay_guide)
+    references=plan.budget_preflight.get('hotel_references',[])
+    if references:
+        lines+=['### 高德酒店候选数据',
+                *table(['酒店','参考起价','消费参考','评分'],[[row['location'],
+                    '未返回' if row['lowest_price_cents'] is None else f'¥{row["lowest_price_cents"]/100:,.2f}起',
+                    '未返回' if row['cost_reference_cents'] is None else f'¥{row["cost_reference_cents"]/100:,.2f}（计费单位需核实）',
+                    row['rating'] or '未返回'] for row in references[:6]]),
+                '以上为高德地点详情；参考起价、消费参考与所选日期的可订房价分别核对，未返回价格的酒店不填固定估价。']
+    lines+=['### 住宿与用餐的补充说明',*bullets(plan.lodging_food)]
+    lines+=['## 四、往返铁路与市内交通']
+    lines+=rail_sections(plan)
+    lines+=['### 车站接驳与市内安排']
+    if plan.transport_legs:lines+=table(['路段','路线与方式','时间安排','费用说明','接驳 / 换乘注意'],[[t.label,t.route+'；'+t.mode,t.timing,t.fare_note,t.transfer_note] for t in plan.transport_legs])
+    else:lines+=table(['环节','安排与核对','可靠度'],[[f'交通安排 {i+1}',t,'以目标日期实际查询与预订结果为准'] for i,t in enumerate(plan.transport)])
+    lines+=[*bullets(plan.transport),'### 订票与接驳核对','- 往返分别核对出发站、到达站、日期、经停与换乘，不把站名相近当作同一车站。','- 查询不到直达或余票时，不据此编造可乘坐车次；可补查中转和同城其他车站，确认全段衔接后再订。','- 市区出发去车站前，按实际路况反推接驳、取行李、安检与候车时间；余量不足时先删除非必要游览。']
+    lines+=['## 五、怎么吃：顺路用餐与消费取舍']
+    lines+=para_blocks(plan.dining_guide)
+    lines+=['- 点餐前确认菜单与总价，时价菜先问价；饮食禁忌优先于推荐口味。','- 用餐应就近衔接活动区域，避免为了某家店额外跨区赶路；营业、排队和人均消费需出发前复查。']
+    lines+=['## 六、预算明细与取舍',f'预算为 **{r.people} 人合计 ¥{r.budget_cents/100:,.2f}**；住宿按 {r.rooms*nights} 间夜计算。']
+    basis={'person':'人数 × 单程或单次','person_direction':'人数 × 往返方向','room_night':'房间 × 晚数','person_day':'人数 × 天数','total':'整项'};reliability={'real':'查询所得（仍需核对适用条件）','estimate':'规划估算','unknown':'待确认','simulated':'历史样例'}
+    rows=[]
+    ranges={(q['evidence_id'],q['label'],q['basis'],q['upper_unit_cents']):q for q in plan.budget_preflight.get('quotes',[]) if q['upper_unit_cents'] is not None}
+    for c in plan.costs:
+        row=next((q for ref in c.evidence_ids if (q:=ranges.get((ref,c.label,c.basis,c.unit_cents)))),None)
+        unit='待确认' if c.unit_cents is None else f'¥{c.unit_cents/100:,.2f}'
+        confidence=reliability[c.reliability]
+        if row:
+            unit=f'¥{row["unit_cents"]/100:,.2f}–{c.unit_cents/100:,.2f}'
+            confidence='估算区间，按上限预留，依据为'+row['estimate_basis']
+        rows.append([c.label,basis[c.basis],unit,c.quantity,'待确认' if c.unit_cents is None else f'¥{c.unit_cents*c.quantity/100:,.2f}',confidence])
+    lines+=table(['类别','计费口径','单价','数量','小计','可靠度'],rows)
+    unknown=sum(c.unit_cents is None for c in plan.costs)
+    balance=(f'按已列费用计算，超出预算 ¥{-report["remaining_cents"]/100:,.2f}。' if report['remaining_cents']<0 else f'按已列费用计算，预算余量为 ¥{report["remaining_cents"]/100:,.2f}。')
+    pricing=report.get('budget_sources')
+    if pricing:
+        quoted,estimated=pricing['quoted_cents']/100,pricing['estimated_cents']/100
+        if quoted or any(c.reliability=='real' and c.unit_cents==0 for c in plan.costs):
+            lines.append(f'**查询报价小计 ¥{quoted:,.2f}。**')
+        if estimated:
+            lines.append(f'**有依据的估算预留 ¥{estimated:,.2f}。** 按来源区间上限计算。')
+        if pricing['unknown']:
+            lines.append('**待核实金额** · '+'、'.join(pricing['unknown'])+'。这些费用暂未纳入小计，全程总价待确认。')
+        if pricing['remainder_cap_cents']>=0:
+            lines.append(f'**待核实及可选项目最多共用 ¥{pricing["remainder_cap_cents"]/100:,.2f}。**' if pricing['unknown'] else balance)
+        else:
+            lines.append(balance)
+    else:
+        lines+=[f'已列明金额小计：**¥{report["total_cents"]/100:,.2f}**。'+balance+(f'另有 **{unknown} 项费用未确认**，尚未计入小计。' if unknown else '')]
+    allocation=plan.budget_preflight.get('allocation',{})
+    unquoted=[item for item in allocation.get('items',[]) if not item['quoted'] and item['target_cents']]
+    if unquoted:
+        lines+=['### 尚未取得报价的开支控制目标',
+                '下列金额用于找经济候选和控制开支，不是查询报价，未据此认定全程预算已经满足。',
+                *table(['项目','全员控制目标'],[[item['label'],f'¥{item["target_cents"]/100:,.2f}'] for item in unquoted])]
+    lines+=['### 怎样省、哪些地方值得升级',*bullets(plan.budget_advice or ['优先保留交通、住宿与必要预留；先删除可选门票及跨区绕行。','比较同一区域住宿的总价与退改规则，避免只比较每晚起价。','升级住宿或餐饮前，先核对未计入的费用是否会占用预算。'])]
+    if plan.time_skeleton.get('partial'):
+        lines+=['## 未放入执行时间表的事项',*bullets([row['title']+'：'+row['reason']
+            for row in plan.time_skeleton.get('pending_actions',[])])]
+    lines+=['## 七、预订时间线与出发前复查']
+    timeline=plan.booking_timeline
+    if timeline:lines+=table(['什么时候','要做什么','为什么'],[[b.when,b.action,b.reason] for b in timeline])
+    else:lines+=table(['时间','复查事项','原因'],[[str(r.departure-timedelta(days=7))+' 起（如已临近则立即）','核对铁路预售范围、住宿和需预约项目','以各官方渠道实际开放预订时间为准'],[str(r.departure-timedelta(days=2)),'复查天气、交通衔接与开放情况','必要时删减户外安排'],[str(r.departure),'证件、行李、订单与返程确认','把候车和接驳缓冲留足']])
+    lines+=['### 出发前清单',*['- [ ] '+v for v in plan.checklist],'## 八、现场提醒与信息来源',*bullets(plan.trip_tips),'### 仍需核实的项目',*bullets(plan.unknowns)]
+    lines+=['### 查询来源与可靠度']
+    for i,e in enumerate(evidence,1):
+        provider={'amap-official':'高德地图','railway-12306':'铁路只读查询'}.get(e.provider,e.provider.replace('amap-official','高德地图').replace('railway-12306','铁路查询'))
+        stamp=e.queried_at
+        try:stamp=datetime.fromisoformat(stamp).astimezone(timezone(timedelta(hours=8))).strftime('%Y-%m-%d %H:%M（北京时间）')
+        except ValueError:pass
+        lines.append(f'- 来源 {i}：{provider}；查询时间 {stamp}。'+('可核对链接：'+e.url if e.url and e.url.startswith(('https://','http://')) else '')+'；'.join(e.missing))
+    if plan.deferred_activities:lines+=['### 未放入本轮日程的可选点位','这些点位不计入当天必做安排，只有时间、开放和天气允许时再考虑。',*bullets([a.title for a in plan.deferred_activities])]
+    preference_notes=[i['detail'] for i in report.get('issues',[]) if i['code']=='PREFERENCE_REVIEW']
+    if preference_notes:lines+=['### 行程节奏与偏好',*bullets(preference_notes)]
+    timing=[i['detail'] for i in report.get('issues',[]) if i['code']=='SCHEDULE_FLEX']
+    if timing:lines+=['### 可灵活调整的时间',*bullets(timing)]
+    return '\n\n'.join(lines)

@@ -1,0 +1,93 @@
+.mission-stage{background:#0c161d;color:#b9cfd1;border:1px solid #25373b;border-radius:11px;overflow:hidden;position:relative;contain:layout style}.mission-heading{display:flex;align-items:center;justify-content:space-between;padding:23px 25px 17px}.mission-heading>div>span{display:block;color:#5e7e80;font-size:8px;letter-spacing:2px}.mission-heading h2{font-size:21px;color:#d0e5df;font-weight:500;letter-spacing:1px;margin:10px 0 0}.mission-live{display:flex;align-items:center;gap:7px;font:10px Consolas,monospace;letter-spacing:1px;color:#7cd2b5}.mission-live>i{width:5px;height:5px;background:#86dbbb;border-radius:50%;box-shadow:0 0 9px #75d4ad}.mission-metrics{display:flex;align-items:center;gap:23px;padding:12px 25px;border-top:1px solid #23373b;border-bottom:1px solid #23373b;background:#0c171f;font-size:10px}.mission-metrics>span{display:flex;align-items:center;gap:6px;color:#6b8f90}.mission-metrics b{color:#b8dfcc;font-weight:500;font-family:Consolas,monospace}.mission-metrics>em{font-style:normal;font-size:8px;color:#49686b;margin-left:auto}.dispatch-hud{display:flex;align-items:center;gap:13px;padding:12px 21px;background:#10242a;border-bottom:1px solid #294741;font-size:10px}.dispatch-hud>span{display:flex;align-items:center;gap:7px;color:#89bfa7;white-space:nowrap}.dispatch-hud>div{display:flex;gap:7px;flex-wrap:wrap}.dispatch-hud>small{margin-left:auto;color:#527d73;font-size:8px}.dispatch-target{display:flex;align-items:center;gap:7px;color:var(--crew-color);border:1px solid var(--crew-color);border-radius:4px;padding:5px 8px;font-size:10px;background:#11222b}.dispatch-target small{font-size:8px;opacity:.7}.dispatch-empty{color:#5e817a;font-size:9px}.mission-canvas-scroll{overflow:auto;background:radial-gradient(ellipse at 50% 30%,#142c2a77,transparent 65%);overscroll-behavior:contain}.mission-canvas{display:block;width:100%;min-width:520px;max-height:57vh}.mission-coordinates text{font-family:Consolas,monospace;font-size:7px;letter-spacing:1.5px;fill:#49676b}.mission-route{fill:none;stroke:#3a535b;stroke-width:1.1;opacity:.36;transition:opacity .3s,stroke-width .3s}.mission-route.finished{opacity:.65;stroke-width:1.5}.mission-route.active{opacity:.95;stroke-width:2}.mission-route.broken{stroke:#c68c7c;opacity:.8;stroke-dasharray:4 4}.mission-feedback{fill:none;stroke:#4b5d59;stroke-width:.9;stroke-dasharray:3 4;opacity:.4}.mission-feedback.active{stroke:#e4ba88;opacity:.9;animation:mission-flow 2s linear infinite}.mission-annotation{font-size:8px;fill:#567471;letter-spacing:.4px}.mission-person{cursor:pointer;outline:none}.mission-person:focus-visible .crew-name,.mission-person:hover .crew-name{fill:#e0f6e7}.leader-name{text-anchor:middle;fill:#a8d3bc;font-family:inherit;font-weight:500;font-size:13px;letter-spacing:1px}.leader-name>tspan{font-size:7px;fill:#628e80;letter-spacing:1px}.crew-name{text-anchor:middle;font-size:16px;font-weight:500;font-family:inherit;fill:var(--crew-color);letter-spacing:2px}.crew-role{text-anchor:middle;font-size:8px;font-family:inherit;fill:#6f8e8e;letter-spacing:.8px}.mission-member.waiting .stage-robot,.mission-member.unused .stage-robot{opacity:.42}.mission-member.unused .crew-name,.mission-member.unused .crew-role{opacity:.35}.mission-member.waiting .crew-name{opacity:.65}.mission-packet{fill:none;stroke-width:3;stroke-dasharray:4 25;stroke-linecap:round;animation:mission-flow 1.7s linear infinite}.dispatch-callout rect{fill:#122a30;stroke:var(--crew-color);stroke-width:.8}.dispatch-callout text{fill:var(--crew-color);font-size:9px}.robot-active-halo{opacity:.16}.mission-pulse-ring{transform-origin:center;transform-box:fill-box;animation:mission-ring 2.3s ease-out infinite;opacity:.5}.stage-robot.working .robot-body{animation:mission-bob 2.4s ease-in-out infinite}.stage-robot.working .robot-eyes{animation:mission-blink 3s infinite}.mission-activity-line{display:flex;align-items:center;gap:8px;background:#101f25;border-top:1px solid #29413e;border-bottom:1px solid #29413e;padding:13px 21px}.mission-activity-line>i{width:5px;height:5px;background:#9ae9be;border-radius:50%;flex-shrink:0}.mission-activity-line>b{font-size:11px;color:#99bdac;font-weight:500;white-space:nowrap}.mission-activity-line>span{font-size:9px;color:#547879;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}.mission-job-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:16px}.mission-job{border:1px solid #294047;background:#0f1d24;border-radius:7px;padding:13px 12px 12px;text-align:left;color:#658587;position:relative;overflow:hidden;min-width:0}.mission-job:before{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--crew-color);opacity:.2}.mission-job:hover{background:#15282b;border-color:#5a8479}.mission-job>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:7px}.mission-job>div:first-child>span{color:var(--crew-color);font-size:13px;letter-spacing:1px}.mission-job>div:first-child>small{font-size:8px;color:#66857d;white-space:nowrap}.mission-job h3{font-size:10px;color:#8da9a3;font-weight:400;margin-top:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mission-job p{font-size:8px;color:#456e70;margin-top:7px;line-height:1.5}.mission-job-track{height:3px;background:#22383e;border-radius:4px;overflow:hidden;margin-top:17px}.mission-job-track>i{display:block;height:100%;background:var(--crew-color);transition:width .4s;border-radius:3px}.mission-job-bottom{display:flex;align-items:center;justify-content:space-between;font-size:8px;color:#527e7a;margin-top:7px}.mission-job-bottom>b{font-size:9px;color:#799b90;font-weight:400}.mission-job.running{border-color:var(--crew-color);background:linear-gradient(140deg,#1b3432,#101f27)}.mission-job.running:before{opacity:1}.mission-job.running>div:first-child>small{color:var(--crew-color)}.mission-job.running .mission-job-track>i{width:35%!important;animation:mission-job-pulse 2s ease-in-out infinite}.mission-job.failed{border-color:#a16e5b;background:#2a211f}.mission-job.failed>div:first-child>small{color:#d7a38a}.mission-job.success{border-color:#446154}.mission-job.success .mission-job-bottom>b{color:var(--crew-color)}.mission-job.unused{opacity:.35}.mission-final-pipeline{display:flex;align-items:center;justify-content:center;gap:10px;border-top:1px solid #22383b;padding:14px 20px 16px}.mission-final-pipeline>button{display:flex;align-items:center;gap:5px;color:#53776f;font-size:10px;white-space:nowrap;padding:4px}.mission-final-pipeline>button.success{color:#8cbb9d}.mission-final-pipeline>button.running{color:#e0c790}.mission-final-pipeline>button.failed{color:#c7987f}.mission-final-pipeline>span{font-size:11px;color:#345b58}.mission-final-pipeline>small{font-size:8px;color:#456861;margin-left:auto}.mission-stage.is-paused *{animation-play-state:paused!important}.mission-stage button:focus-visible{outline:2px solid #80bea5;outline-offset:2px}
+.run-overlay{background:#071117}.run-overlay-bar{background:#0c171e;color:#8eb3a6;border-color:#22383b}.run-overlay-bar>button,.run-overlay-bar>div>button{background:transparent;border-color:#31504c;color:#7daa98}.run-overlay-bar>span{color:#557e77}.run-overlay-bar>div>button:last-child{color:#7daa98}.run-overlay .execution-visual-tabs button{background:#102329;color:#76978d}.run-overlay .execution-visual-tabs button.active{background:#1b352e;color:#b0d7be}.run-overlay .run-outcome{background:#102b22;color:#b0d7be;border-color:#315648}.run-overlay .run-outcome small{color:#74977e}.run-overlay .run-outcome.warning{background:#2b231d;border-color:#584332;color:#d1b495}.run-overlay .execution-inspection{background:#112027;border-color:#2b4546}.run-overlay .execution-inspection>header{color:#b3d4c1}.run-overlay .execution-inspection>div{border-color:#29413e;color:#7fa292}.run-overlay .execution-detail-list>button{background:#112027;border-color:#29413e;color:#97bdab}.run-overlay button:focus-visible{outline-color:#7cb49b}
+@keyframes mission-flow{to{stroke-dashoffset:-58}}@keyframes mission-bob{50%{transform:translateY(-3px)}}@keyframes mission-ring{to{transform:scale(1.35);opacity:0}}@keyframes mission-blink{0%,43%,47%,100%{opacity:1}45%{opacity:.2}}@keyframes mission-job-pulse{50%{opacity:.45}}
+@media(max-width:750px){.mission-heading{padding:19px 17px 15px}.mission-heading h2{font-size:18px}.mission-heading>div>span{font-size:6px;letter-spacing:1.5px}.mission-metrics{gap:15px;padding:12px 16px;font-size:9px}.mission-metrics>em{display:none}.dispatch-hud{padding:11px 15px;gap:9px;flex-wrap:wrap}.dispatch-hud>small{display:none}.dispatch-target{font-size:9px}.mission-canvas{max-height:none}.mission-job-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:14px}.mission-job{padding:14px}.mission-job:last-child{grid-column:1/-1}.mission-job-track{margin-top:13px}.mission-activity-line{padding:13px 15px;flex-wrap:wrap;gap:7px}.mission-activity-line>b{font-size:10px}.mission-activity-line>span{flex-basis:100%;margin-left:12px;font-size:9px;line-height:1.8}.mission-final-pipeline{flex-wrap:wrap;gap:4px;padding:12px}.mission-final-pipeline>button{font-size:9px}.mission-final-pipeline>small{width:100%;margin:7px 0 0;text-align:center}}
+@media(prefers-reduced-motion:reduce){.mission-stage *{animation:none!important;transition:none!important}}
+
+/* Keep the stage for characters; infrastructure stays at the outer edges. */
+.mission-heading{padding:17px 24px 15px}.mission-heading h2{font-size:20px;margin-top:7px}.mission-metrics{padding:10px 24px}.dispatch-hud{padding:10px 20px}.mission-canvas{width:100%;min-width:920px;max-height:none;aspect-ratio:1200/698}.mission-canvas-scroll{scrollbar-color:#365c5b #0c171f;scrollbar-width:thin}.mission-canvas-scroll:focus-visible{outline:1px solid #649b8a;outline-offset:-2px}.mission-pan-hint{display:none}.leader-name{font-size:20px;letter-spacing:1.5px}.leader-caption{font-size:12px;fill:#80b5a1;text-anchor:middle;letter-spacing:1px}.leader-active-halo{opacity:.08}.mission-leader.dispatching .stage-robot{filter:drop-shadow(0 0 9px #91ebcb55)}.crew-name{font-size:22px;letter-spacing:2px}.crew-role{font-size:11px;letter-spacing:.6px}.mission-member.waiting .stage-robot,.mission-member.unused .stage-robot{opacity:.3}.mission-member.running .stage-robot{filter:drop-shadow(0 0 8px var(--crew-color))}.mission-member.running .crew-name{fill:#e9fff6}.mission-member.running .crew-role{fill:var(--crew-color)}.robot-active-halo{opacity:.24}.robot-outline-ring{stroke-width:1.4;stroke-dasharray:6 11;opacity:.55}.selection-route{stroke:var(--crew-color);opacity:.13;stroke-width:1.5}.selection-route.finished{opacity:.35;stroke-width:1.8}.selection-route.active{opacity:1;stroke-width:3}.selection-bloom{opacity:.7}.selection-core{fill:none;stroke-width:3.5;stroke-linecap:round;opacity:.95}.main-dispatch-link .mission-packet{stroke-width:3;stroke-dasharray:10 23;animation:mission-flow 1.25s linear infinite}.dispatch-callout text{font-size:11px}.mission-job-cards{gap:9px;padding:13px 16px}.mission-job h3{margin-top:10px}.run-overlay-body{padding-top:20px}.run-overlay-inner{max-width:1400px}
+@media(max-width:750px){.mission-heading{padding:17px 15px}.mission-heading h2{font-size:17px}.mission-metrics{padding:10px 15px;gap:13px}.mission-pan-hint{display:block;font-size:10px;color:#72958c;text-align:center;background:#0d2025;padding:10px;margin:0;border-bottom:1px solid #253d3e}.mission-canvas{min-width:920px;max-height:none}.run-overlay-body{padding-top:13px}.dispatch-hud{padding:10px 13px}}
+
+/* A thin, soft path carries sparse travelling points instead of a bright tube. */
+.selection-route{stroke-linecap:round;stroke-linejoin:round;opacity:.09;stroke-width:1}.selection-route.finished{opacity:.22;stroke-width:1.1}.selection-route.active{opacity:.8;stroke-width:2.6}.selection-core{stroke-width:2.8;opacity:.95;stroke-linecap:round;stroke-linejoin:round}.selection-bloom{opacity:.24}.dispatch-particle{opacity:.9;filter:drop-shadow(0 0 3px var(--crew-color))}.robot-outline-ring{opacity:.35;stroke-dasharray:3 14}.mission-member.running .stage-robot{filter:drop-shadow(0 0 6px var(--crew-color))}.robot-active-halo{opacity:.18}
+@media(prefers-reduced-motion:reduce){.dispatch-particle{display:none}}
+
+/* Horizontal panning must not trap vertical page scrolling over the stage. */
+.run-overlay{height:100dvh}.run-overlay-body{min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-gutter:stable;touch-action:auto;-webkit-overflow-scrolling:touch}.mission-canvas-scroll{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;overscroll-behavior-y:auto;touch-action:auto}.mission-member.running .stage-robot,.mission-leader.dispatching .stage-robot{filter:none}.robot-active-halo{opacity:.6}.leader-active-halo{opacity:.4}.selection-bloom{stroke-width:9;opacity:.16;stroke-linecap:round}.dispatch-particle{filter:none}.stage-robot.working .robot-body{animation:mission-gentle-bob 3.8s ease-in-out infinite}
+@keyframes mission-gentle-bob{50%{transform:translateY(-1.5px)}}
+@media(prefers-reduced-motion:reduce){.stage-robot.working .robot-body{animation:none}}
+
+/* Only active crew move. Transform/opacity keep working gestures lightweight. */
+.robot-head{transform-box:fill-box;transform-origin:50% 92%}.robot-arm{transform-box:fill-box}.robot-arm.left{transform-origin:85% 8%}.robot-arm.right{transform-origin:15% 8%}.stage-robot.working .robot-head{animation:robot-work-nod 3.6s ease-in-out infinite}.stage-robot.working .robot-arm.right{animation:robot-console-tap 2.7s ease-in-out infinite}.stage-robot.working .robot-arm.left{animation:robot-work-gesture 3.9s ease-in-out infinite}.stage-robot.working .robot-console-cursor{animation:robot-console-scan 2.8s ease-in-out infinite}.stage-robot.working .robot-console-signal{animation:robot-console-signal 1.9s ease-in-out infinite}.stage-robot.working[data-role=planner] .robot-arm.right{animation:robot-dispatch-gesture 3.4s ease-in-out infinite}.stage-robot.working[data-role=planner] .robot-head{animation-duration:4.2s}.stage-robot.working[data-role=weather] .robot-head{animation:robot-weather-look 4s ease-in-out infinite}.stage-robot.working[data-role=weather] .robot-arm.left{animation-delay:-1s}.stage-robot.working[data-role=traffic] .robot-arm.left{animation-duration:3.1s}.stage-robot.working[data-role=spots] .robot-arm.left{animation:robot-dispatch-gesture 3.8s ease-in-out infinite}.stage-robot.working[data-role=food] .robot-arm.right{animation-duration:2.2s}.stage-robot.working[data-role=hotel] .robot-arm.right{animation-delay:-.8s}
+@keyframes robot-work-nod{0%,100%{transform:rotate(-1.5deg)}35%{transform:rotate(2deg) translateY(1px)}65%{transform:rotate(-2deg)}}
+@keyframes robot-console-tap{0%,18%,100%{transform:rotate(-3deg)}35%,56%{transform:rotate(13deg)}44%,66%{transform:rotate(4deg)}}
+@keyframes robot-work-gesture{0%,100%{transform:rotate(0)}40%{transform:rotate(-11deg)}68%{transform:rotate(-4deg)}}
+@keyframes robot-dispatch-gesture{0%,100%{transform:rotate(-2deg)}30%,46%{transform:rotate(-23deg)}65%{transform:rotate(-10deg)}}
+@keyframes robot-weather-look{0%,100%{transform:rotate(0)}30%{transform:rotate(-4deg) translateY(-1px)}65%{transform:rotate(3deg)}}
+@keyframes robot-console-scan{0%,100%{transform:translateX(0);opacity:.45}50%{transform:translateX(18px);opacity:1}}
+@keyframes robot-console-signal{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.stage-robot.working .robot-head,.stage-robot.working .robot-arm,.stage-robot.working .robot-console-cursor,.stage-robot.working .robot-console-signal{animation:none}}
+
+.mission-module {
+  --module-signal: #9fb7be;
+  --module-surface: #11222a;
+  --module-border: #365057;
+}
+.mission-module.running {
+  --module-signal: var(--module-color);
+  --module-surface: #163031;
+  --module-border: var(--module-color);
+}
+.mission-module.success { --module-signal: #9bdcbd; }
+.mission-module.failed {
+  --module-signal: #efb5a3;
+  --module-surface: #2b2225;
+  --module-border: #b78076;
+}
+.mission-module-wire {
+  fill: none;
+  stroke: var(--module-border);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  opacity: .38;
+}
+.mission-module.running .mission-module-wire { opacity: .68; }
+.mission-module-button { cursor: pointer; outline: none; }
+.mission-module-shell {
+  fill: var(--module-surface);
+  stroke: var(--module-border);
+  stroke-width: 1.2;
+  transition: fill .18s, stroke .18s;
+}
+.mission-module-button:hover .mission-module-shell,
+.mission-module-button:focus-visible .mission-module-shell {
+  fill: #1b353d;
+  stroke: var(--module-color);
+}
+.mission-module-button:focus-visible .mission-module-shell { stroke-width: 2; }
+.mission-module-port, .mission-module-indicator { fill: var(--module-signal); }
+.mission-module-indicator.lucide { fill: none; stroke: var(--module-signal); }
+.mission-module-icon-well { fill: var(--module-color); fill-opacity: .1; }
+.mission-module-icon { color: var(--module-color); }
+.mission-module-title { fill: #e1eef0; font-size: 14px; font-weight: 600; }
+.mission-module-hint { fill: #a1b8be; font-size: 10.5px; }
+.mission-module-status { fill: var(--module-signal); font-size: 10px; }
+
+.robot-speech-pop path {
+  fill: #172e37;
+  stroke: var(--speech-color);
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+.robot-speech-pop circle { fill: var(--speech-color); }
+.robot-speech-pop text { fill: #edf8f8; font-size: 13px; font-weight: 600; }
+.mission-stage:not(.is-paused) .robot-speech-pop {
+  animation: robot-speech-appear .22s ease-out both;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+@keyframes robot-speech-appear {
+  from { opacity: 0; transform: translateY(5px) scale(.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+:root[data-reduce-motion="true"] .mission-stage .robot-speech-pop { animation: none; }

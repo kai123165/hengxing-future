@@ -1,0 +1,86 @@
+import {chromium,expect} from '@playwright/test';
+import assert from 'node:assert/strict';
+const browser=await chromium.launch({channel:'msedge',headless:true});
+const page=await browser.newPage({viewport:{width:1500,height:1000}});
+const errors=[];page.on('pageerror',e=>errors.push(e.message));
+try{
+ await page.goto('http://127.0.0.1:8000/#workspace',{waitUntil:'networkidle'});
+ await page.getByRole('button',{name:'新建对话',exact:true}).click();
+ const textbox=page.getByRole('textbox',{name:'向主智能体输入需求',exact:true});
+ await textbox.fill('查看一下北京的天气');
+ async function sendQuery(){
+  const sent=page.waitForResponse(r=>r.url().includes('/api/sessions/')&&r.url().endsWith('/messages')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'发送需求',exact:true}).click();
+  const session=await (await sent).json();
+  assert.ok(session.run_id);assert.equal(session.trip_card,null);
+  await expect.poll(async()=> (await page.request.get('/api/runs/'+session.run_id).then(r=>r.json())).status,{timeout:180000}).toMatch(/^(completed|failed)$/);
+  const run=await page.request.get('/api/runs/'+session.run_id).then(r=>r.json());
+  assert.equal(run.status,'completed');
+ }
+ await sendQuery();
+ await page.reload();
+ await page.locator('.message-text').filter({hasText:/北京[\s\S]*天气|天气[\s\S]*北京/}).waitFor();
+ assert.equal(await page.getByRole('heading',{name:'出行需求确认',exact:true}).count(),0);
+ assert.ok(!/演示模式|显式演示|非真实预报|天气查询不在服务范围/.test(await page.locator('body').innerText()));
+ await page.screenshot({path:'.qa/real-beijing-weather.png',fullPage:true});
+ await page.reload();
+ await page.locator('.message-text').filter({hasText:/北京[\s\S]*天气|天气[\s\S]*北京/}).waitFor();
+ await textbox.fill('那青岛的天气呢');await sendQuery();await page.reload();
+ await page.locator('.message-text').filter({hasText:/青岛[\s\S]*天气|天气[\s\S]*青岛/}).waitFor();
+ const sessions=await page.request.get('http://127.0.0.1:8000/api/sessions').then(r=>r.json());
+ const current=sessions.find(s=>s.messages.some(m=>m.text==='那青岛的天气呢'));
+ const run=await page.request.get('http://127.0.0.1:8000/api/runs/'+current.run_id).then(r=>r.json());
+ assert.equal(run.mode,'live');assert.equal(run.status,'completed');assert.equal(run.query.requests.length,1);assert.equal(run.query.requests[0].capability,'weather');assert.match(run.query.requests[0].question,/青岛/);assert.equal(run.requirements,null);
+ assert.ok(run.events.some(e=>e.event_type==='tool.started'&&e.tool==='maps_weather'));
+ assert.ok(!run.events.some(e=>['hotel','spots','food','traffic'].includes(e.node)));
+ await page.getByRole('button',{name:'服务配置说明',exact:true}).click();
+ assert.equal(await page.getByLabel('数据模式',{exact:true}).count(),0);
+ assert.equal(await page.getByLabel('故障注入场景',{exact:true}).count(),0);
+ await page.getByLabel('关闭设置',{exact:true}).click();
+ for(const label of ['总览','我的路书','智能体成员','智能体协同','MCP']){await page.getByRole('button',{name:label,exact:true}).click();}
+ await page.getByRole('button',{name:'智能对话',exact:true}).click();
+ await page.getByRole('button',{name:'新建对话',exact:true}).click();
+ async function submitIntake(text){
+  await textbox.fill(text);
+  const response=page.waitForResponse(r=>r.url().includes('/api/sessions/')&&r.url().endsWith('/messages')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'发送需求',exact:true}).click();
+  const r=await response;assert.equal(r.status(),200);return r.json();
+ }
+ let intake=await submitIntake('我要2026年11月20日从保定去青岛，返程日期还没定，2个人，1间房，总预算3000元。');
+ assert.equal(intake.requirements,null);assert.equal(intake.requirements_draft.departure,'2026-11-20');
+ assert.equal(intake.requirements_draft.people,2);assert.equal(intake.requirements_draft.rooms,1);assert.equal(intake.requirements_draft.budget_cents,300000);
+ assert.match(intake.messages.at(-1).text,/还需要确认：返程日期/);
+ assert.equal(await page.getByRole('heading',{name:'出行需求确认',exact:true}).count(),0);
+ await page.reload();await textbox.waitFor();
+ intake=await submitIntake('22号回来');
+ assert.equal(intake.messages.at(-1).kind,'confirm');assert.equal(intake.requirements.returning,'2026-11-22');assert.equal(intake.requirements.rooms,1);assert.equal(intake.requirements.budget_cents,300000);
+ await page.getByRole('heading',{name:'出行需求确认',exact:true}).waitFor();
+ await page.screenshot({path:'.qa/requirements-completed.png',fullPage:true});
+ intake=await submitIntake('预算改为3500元，其他不变');
+ assert.equal(intake.requirements.budget_cents,350000);assert.equal(intake.requirements.departure,'2026-11-20');assert.equal(intake.requirements.returning,'2026-11-22');assert.equal(intake.requirements.rooms,1);
+ assert.equal(await page.getByRole('alert').count(),0);
+ await page.getByRole('button',{name:'新建对话',exact:true}).click();
+ intake=await submitIntake('我想去青岛');
+ const card=page.getByRole('region',{name:'行程选择卡',exact:true});
+ await card.waitFor();assert.equal(intake.messages.at(-1).kind,'trip_options');
+ await card.getByRole('group',{name:'出发日期',exact:true}).getByRole('button',{name:/^明天出发/}).click();
+ await card.getByRole('group',{name:'行程天数',exact:true}).getByRole('button',{name:/^3 天 2 晚/}).click();
+ await card.getByRole('group',{name:'出行人数',exact:true}).getByRole('button',{name:'2 人',exact:true}).click();
+ await card.getByRole('group',{name:'住宿房间',exact:true}).getByRole('button',{name:'1 间',exact:true}).click();
+ await card.getByRole('group',{name:'全程总预算',exact:true}).getByRole('button',{name:'¥3,000',exact:true}).click();
+ assert.match(await card.locator('.trip-choice-summary').innerText(),/共 2 间夜/);
+ const saved=page.waitForResponse(r=>r.url().endsWith('/requirements')&&r.request().method()==='POST');
+ await card.getByRole('button',{name:'保存选择，稍后规划',exact:true}).click();
+ const savedResponse=await saved;assert.equal(savedResponse.status(),200);const selected=await savedResponse.json();
+ assert.equal(selected.requirements.people,2);assert.equal(selected.requirements.rooms,1);assert.equal(selected.requirements.budget_cents,300000);assert.equal(selected.run_id,null);
+ await page.reload();await card.waitFor();
+ assert.equal(await card.getByRole('group',{name:'住宿房间',exact:true}).getByRole('button',{name:'1 间',exact:true}).getAttribute('aria-pressed'),'true');
+ assert.equal(await card.getByRole('group',{name:'全程总预算',exact:true}).getByRole('button',{name:'¥3,000',exact:true}).getAttribute('aria-pressed'),'true');
+ await card.screenshot({path:'.qa/trip-choice-card.png'});
+ await page.setViewportSize({width:390,height:844});
+ await page.screenshot({path:'.qa/trip-choice-mobile.png',fullPage:true});
+ assert.equal(await page.locator('.live-history').isVisible(),false);
+ assert.ok((await page.locator('.composer textarea').boundingBox()).width>280);
+ assert.deepEqual(errors,[]);
+ console.log('PASS: real DeepSeek routing → Scheduler → LangGraph → Amap Beijing weather; Qingdao follow-up; refresh; no trip confirmation; no demo controls; navigation; partial travel requirements; missing return date; short answer after refresh; budget-only change; destination-only card; point-and-click choices; saved choices survive reload; mobile; no page errors.');
+} finally {await browser.close();}

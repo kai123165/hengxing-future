@@ -1,0 +1,18 @@
+.live-document .report-callout-box{position:relative;margin:22px 0;padding:18px 20px 18px 23px;border-width:1px 1px 1px 4px;border-style:solid;border-radius:9px;box-shadow:none}
+.live-document .callout-summary{background:#edf4fc;border-color:#bbd0eb;border-left-color:#447cb6;color:#244b74}
+.live-document .callout-warning{background:#fff5e5;border-color:#edd2a5;border-left-color:#b9771f;color:#714914}
+.live-document .callout-rail{background:#edf3ff;border-color:#c3d2ed;border-left-color:#466eb6;color:#294b83}
+.live-document .callout-tip{background:#f5effb;border-color:#d8c4e9;border-left-color:#9064ab;color:#65417b}
+.live-document .callout-cost{background:#fff0ec;border-color:#edc5b8;border-left-color:#b7654b;color:#7e4330}
+.live-document .callout-day{background:#eef7f4;border-color:#bcded3;border-left-color:#4f8c7a;color:#315e53}
+.report-callout-box strong:first-child{display:inline-block;margin-right:7px;font-weight:750}
+.live-document .rail-table th{background:#eaf1fc;color:#2c518a}
+.live-document .budget-table th{background:#fcf0e8;color:#855135}
+.live-document .rail-table th:last-child{width:30%}
+.live-document .rail-table td:nth-child(2){font-weight:750;color:#315d9b}
+.live-document .rail-table tbody tr:nth-child(2n){background:#f8faff}
+.live-document h2{color:#2a485c}
+@media(max-width:650px){.live-document .rail-table table{min-width:850px;table-layout:fixed}.live-document .report-callout-box{padding:15px 14px}}
+@media print{.live-document .report-callout-box{border-left-width:4px!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.live-document .rail-table table{min-width:0!important;font-size:8pt!important}.live-document .rail-table th:last-child{width:29%}.report-callout-box,.live-document table th{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+.report-quality{padding:14px 18px;margin-bottom:24px;border:1px solid #dce7d4;border-radius:10px;background:#f5f9f1;font-size:13px}.report-quality summary{cursor:pointer;color:#527345}.report-quality p{font-size:12px;line-height:1.8;margin:10px 0 0}@media print{.report-quality{display:none}}

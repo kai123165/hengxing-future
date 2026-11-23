@@ -1,0 +1,760 @@
+{
+  "provenance": "Local failed plan 2026-11-19, overnight arrival and early return. Existing map durations only; no new queries.",
+  "plan": {
+    "version": 1,
+    "requirement_version": 1,
+    "requirements": {
+      "origin": "保定",
+      "destination": "青岛",
+      "destination_location": null,
+      "departure": "2026-11-20",
+      "returning": "2026-11-22",
+      "people": 2,
+      "rooms": 2,
+      "budget_cents": 300000,
+      "preferences": [],
+      "hard_constraints": [],
+      "source_message_ids": [
+        "7ca7d4b0f92e44d3b4ba5a033ac70851"
+      ],
+      "version": 1,
+      "confirmed": true
+    },
+    "base": "青岛站栈桥—中山路老城一带（住宿候选：如家快捷酒店(青岛栈桥人民会堂地铁站龙口路店)）",
+    "activities": [
+      {
+        "id": "a-out-g1289",
+        "start": "2026-11-20T15:47:00+08:00",
+        "end": "2026-11-20T16:21:00+08:00",
+        "title": "G1289 保定东→石家庄（二等座）",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 60,
+        "buffer_minutes": 30,
+        "evidence_ids": [
+          "ff6ce18b03d04169a66033d894d03e7b"
+        ],
+        "reservation": "需在12306购票，不保证余票。",
+        "rail_segment_id": "ff6ce18b03d04169a66033d894d03e7b-outbound-80f8e649829b-1",
+        "fixed_time": true,
+        "includes_transfer": false,
+        "transfer_predecessor_id": null,
+        "optional": false,
+        "location": "保定东站",
+        "city": "保定市",
+        "travel_mode": "walking",
+        "transfer_reliability": "estimate",
+        "min_duration_minutes": null,
+        "place_reference": null
+      },
+      {
+        "id": "a-out-k1215",
+        "start": "2026-11-20T19:08:00+08:00",
+        "end": "2026-11-21T05:15:00+08:00",
+        "title": "K1215 石家庄→青岛北（硬卧）",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 0,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "ff6ce18b03d04169a66033d894d03e7b"
+        ],
+        "reservation": "需12306购票，硬卧有票显示。",
+        "rail_segment_id": "ff6ce18b03d04169a66033d894d03e7b-outbound-80f8e649829b-2",
+        "fixed_time": true,
+        "includes_transfer": false,
+        "transfer_predecessor_id": null,
+        "optional": false,
+        "location": "石家庄站",
+        "city": "石家庄市",
+        "travel_mode": "walking",
+        "transfer_reliability": "real",
+        "min_duration_minutes": null,
+        "place_reference": null
+      },
+      {
+        "id": "a-d1-breakfast",
+        "start": "2026-11-21T05:30:00+08:00",
+        "end": "2026-11-21T06:30:00+08:00",
+        "title": "青岛北站附近早餐与休整",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 0,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "ff6ce18b03d04169a66033d894d03e7b"
+        ],
+        "reservation": "无需预约。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-out-k1215",
+        "optional": true,
+        "location": "青岛北站",
+        "city": "青岛市",
+        "travel_mode": "walking",
+        "transfer_reliability": "real",
+        "min_duration_minutes": 30,
+        "place_reference": null
+      },
+      {
+        "id": "a-d1-transfer-hotel",
+        "start": "2026-11-21T06:30:00+08:00",
+        "end": "2026-11-21T07:30:00+08:00",
+        "title": "前往酒店寄存行李",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 45,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "02922482d0864b24b5540540515ab94b"
+        ],
+        "reservation": "无需预约，但入住需下午办理。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-d1-breakfast",
+        "optional": false,
+        "location": "如家快捷酒店(青岛栈桥人民会堂地铁站龙口路店)",
+        "city": "青岛市",
+        "travel_mode": "transit",
+        "transfer_reliability": "estimate",
+        "min_duration_minutes": 30,
+        "place_reference": {
+          "name": "如家快捷酒店(青岛栈桥人民会堂地铁站龙口路店)",
+          "city": "青岛市",
+          "point": "120.329130,36.063961",
+          "evidence_ids": [
+            "02922482d0864b24b5540540515ab94b"
+          ]
+        }
+      },
+      {
+        "id": "a-d1-zhanqiao",
+        "start": "2026-11-21T08:00:00+08:00",
+        "end": "2026-11-21T09:30:00+08:00",
+        "title": "栈桥景区晨间漫步",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 18,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "c7a2705601cd4e17a6f6f9c5425569d0",
+          "2ffe3eecc7cc4262a30704e0d07235d5"
+        ],
+        "reservation": "无需预约。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-d1-transfer-hotel",
+        "optional": true,
+        "location": "栈桥景区",
+        "city": "青岛市",
+        "travel_mode": "walking",
+        "transfer_reliability": "real",
+        "min_duration_minutes": 45,
+        "place_reference": null
+      },
+      {
+        "id": "a-d1-zhongshanlu",
+        "start": "2026-11-21T10:00:00+08:00",
+        "end": "2026-11-21T12:00:00+08:00",
+        "title": "中山路老城闲逛（含上街里）",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 10,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "c7a2705601cd4e17a6f6f9c5425569d0"
+        ],
+        "reservation": "无需预约。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-d1-zhanqiao",
+        "optional": true,
+        "location": "中山路",
+        "city": "青岛市",
+        "travel_mode": "walking",
+        "transfer_reliability": "estimate",
+        "min_duration_minutes": 60,
+        "place_reference": null
+      },
+      {
+        "id": "a-d1-lunch",
+        "start": "2026-11-21T12:00:00+08:00",
+        "end": "2026-11-21T13:00:00+08:00",
+        "title": "中山路就近午餐（双合园.海鲜水饺青岛菜上街里店）",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 5,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "e602a85785714fef97bdddb812ea40df"
+        ],
+        "reservation": "建议现场取号，不保证座位。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-d1-zhongshanlu",
+        "optional": false,
+        "location": "双合园.海鲜水饺青岛菜(上街里店)",
+        "city": "青岛市",
+        "travel_mode": "walking",
+        "transfer_reliability": "estimate",
+        "min_duration_minutes": 60,
+        "place_reference": null
+      },
+      {
+        "id": "a-d1-checkin-rest",
+        "start": "2026-11-21T14:00:00+08:00",
+        "end": "2026-11-21T16:00:00+08:00",
+        "title": "酒店办理入住与午休",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 10,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "02922482d0864b24b5540540515ab94b"
+        ],
+        "reservation": "需提前预订并确认入住时间。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-d1-lunch",
+        "optional": false,
+        "location": "如家快捷酒店(青岛栈桥人民会堂地铁站龙口路店)",
+        "city": "青岛市",
+        "travel_mode": "walking",
+        "transfer_reliability": "estimate",
+        "min_duration_minutes": 90,
+        "place_reference": {
+          "name": "如家快捷酒店(青岛栈桥人民会堂地铁站龙口路店)",
+          "city": "青岛市",
+          "point": "120.329130,36.063961",
+          "evidence_ids": [
+            "02922482d0864b24b5540540515ab94b"
+          ]
+        }
+      },
+      {
+        "id": "a-d1-xinhaoshan",
+        "start": "2026-11-21T16:30:00+08:00",
+        "end": "2026-11-21T17:30:00+08:00",
+        "title": "信号山公园俯瞰老城",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 15,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "c7a2705601cd4e17a6f6f9c5425569d0",
+          "196feb14d9264873bfb267c6650aab32"
+        ],
+        "reservation": "无需预约。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-d1-checkin-rest",
+        "optional": true,
+        "location": "信号山公园",
+        "city": "青岛市",
+        "travel_mode": "walking",
+        "transfer_reliability": "real",
+        "min_duration_minutes": 45,
+        "place_reference": null
+      },
+      {
+        "id": "a-d1-dinner",
+        "start": "2026-11-21T18:00:00+08:00",
+        "end": "2026-11-21T19:15:00+08:00",
+        "title": "栈桥附近晚餐（33号大院·青岛本帮菜）",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 59,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "e602a85785714fef97bdddb812ea40df",
+          "1c0dc11c50bc4673a8685e5823613a74"
+        ],
+        "reservation": "建议现场取号。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-d1-xinhaoshan",
+        "optional": false,
+        "location": "33号大院·青岛本帮菜(栈桥店)",
+        "city": "青岛市",
+        "travel_mode": "walking",
+        "transfer_reliability": "real",
+        "min_duration_minutes": 60,
+        "place_reference": null
+      },
+      {
+        "id": "a-d2-badaguan",
+        "start": "2026-11-22T08:30:00+08:00",
+        "end": "2026-11-22T10:30:00+08:00",
+        "title": "八大关风景区漫步",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 25,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "c7a2705601cd4e17a6f6f9c5425569d0"
+        ],
+        "reservation": "无需预约。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": null,
+        "optional": true,
+        "location": "八大关风景区",
+        "city": "青岛市",
+        "travel_mode": "transit",
+        "transfer_reliability": "estimate",
+        "min_duration_minutes": 90,
+        "place_reference": null
+      },
+      {
+        "id": "a-d2-wusi",
+        "start": "2026-11-22T11:00:00+08:00",
+        "end": "2026-11-22T12:00:00+08:00",
+        "title": "五四广场与奥帆中心外观",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 20,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "c7a2705601cd4e17a6f6f9c5425569d0"
+        ],
+        "reservation": "无需预约。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-ret-k1216",
+        "optional": true,
+        "location": "五四广场",
+        "city": "青岛市",
+        "travel_mode": "transit",
+        "transfer_reliability": "estimate",
+        "min_duration_minutes": 45,
+        "place_reference": null
+      },
+      {
+        "id": "a-d2-lunch",
+        "start": "2026-11-22T12:00:00+08:00",
+        "end": "2026-11-22T13:00:00+08:00",
+        "title": "五四广场就近午餐（前海沿·海鲜水饺青岛菜）",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 10,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "e602a85785714fef97bdddb812ea40df"
+        ],
+        "reservation": "现场取号。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-d2-wusi",
+        "optional": false,
+        "location": "前海沿·海鲜水饺青岛菜(五四广场永旺店)",
+        "city": "青岛市",
+        "travel_mode": "walking",
+        "transfer_reliability": "estimate",
+        "min_duration_minutes": 60,
+        "place_reference": null
+      },
+      {
+        "id": "a-d2-rest",
+        "start": "2026-11-22T13:30:00+08:00",
+        "end": "2026-11-22T15:00:00+08:00",
+        "title": "返回酒店休息与整理行李",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 25,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "02922482d0864b24b5540540515ab94b"
+        ],
+        "reservation": "需确认退房时间。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-d2-lunch",
+        "optional": false,
+        "location": "如家快捷酒店(青岛栈桥人民会堂地铁站龙口路店)",
+        "city": "青岛市",
+        "travel_mode": "transit",
+        "transfer_reliability": "estimate",
+        "min_duration_minutes": 60,
+        "place_reference": {
+          "name": "如家快捷酒店(青岛栈桥人民会堂地铁站龙口路店)",
+          "city": "青岛市",
+          "point": "120.329130,36.063961",
+          "evidence_ids": [
+            "02922482d0864b24b5540540515ab94b"
+          ]
+        }
+      },
+      {
+        "id": "a-d2-checkout",
+        "start": "2026-11-22T15:00:00+08:00",
+        "end": "2026-11-22T15:30:00+08:00",
+        "title": "办理退房并取行李",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 0,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "02922482d0864b24b5540540515ab94b"
+        ],
+        "reservation": "无需预约。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-d2-rest",
+        "optional": false,
+        "location": "如家快捷酒店(青岛栈桥人民会堂地铁站龙口路店)",
+        "city": "青岛市",
+        "travel_mode": "walking",
+        "transfer_reliability": "estimate",
+        "min_duration_minutes": 30,
+        "place_reference": {
+          "name": "如家快捷酒店(青岛栈桥人民会堂地铁站龙口路店)",
+          "city": "青岛市",
+          "point": "120.329130,36.063961",
+          "evidence_ids": [
+            "02922482d0864b24b5540540515ab94b"
+          ]
+        }
+      },
+      {
+        "id": "a-d2-to-qingdaobei",
+        "start": "2026-11-22T15:30:00+08:00",
+        "end": "2026-11-22T17:00:00+08:00",
+        "title": "前往青岛北站",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 50,
+        "buffer_minutes": 15,
+        "evidence_ids": [
+          "ff6ce18b03d04169a66033d894d03e7b"
+        ],
+        "reservation": "无需预约。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": true,
+        "transfer_predecessor_id": "a-d2-checkout",
+        "optional": false,
+        "location": "青岛北站",
+        "city": "青岛市",
+        "travel_mode": "transit",
+        "transfer_reliability": "estimate",
+        "min_duration_minutes": 45,
+        "place_reference": null
+      },
+      {
+        "id": "a-d2-dinner-early",
+        "start": "2026-11-22T17:00:00+08:00",
+        "end": "2026-11-22T18:30:00+08:00",
+        "title": "青岛北站附近晚餐与候车",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 0,
+        "buffer_minutes": 0,
+        "evidence_ids": [
+          "ff6ce18b03d04169a66033d894d03e7b"
+        ],
+        "reservation": "无需预约。",
+        "rail_segment_id": null,
+        "fixed_time": false,
+        "includes_transfer": false,
+        "transfer_predecessor_id": "a-d2-to-qingdaobei",
+        "optional": false,
+        "location": "青岛北站",
+        "city": "青岛市",
+        "travel_mode": "walking",
+        "transfer_reliability": "real",
+        "min_duration_minutes": 45,
+        "place_reference": null
+      },
+      {
+        "id": "a-ret-k1216",
+        "start": "2026-11-22T09:59:00+08:00",
+        "end": "2026-11-22T21:02:00+08:00",
+        "title": "K1216 青岛北→石家庄（硬座）",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 60,
+        "buffer_minutes": 15,
+        "evidence_ids": [
+          "ff6ce18b03d04169a66033d894d03e7b"
+        ],
+        "reservation": "需12306购票，硬座有票显示。",
+        "rail_segment_id": "ff6ce18b03d04169a66033d894d03e7b-return-590f48a8c27d-1",
+        "fixed_time": true,
+        "includes_transfer": false,
+        "transfer_predecessor_id": null,
+        "optional": false,
+        "location": "青岛北站",
+        "city": "青岛市",
+        "travel_mode": "walking",
+        "transfer_reliability": "real",
+        "min_duration_minutes": null,
+        "place_reference": null
+      },
+      {
+        "id": "a-ret-g6276",
+        "start": "2026-11-22T21:47:00+08:00",
+        "end": "2026-11-22T22:25:00+08:00",
+        "title": "G6276 石家庄→保定东（二等座）",
+        "reason": "真实失败案例中的原始活动。",
+        "transfer_minutes": 45,
+        "buffer_minutes": 10,
+        "evidence_ids": [
+          "ff6ce18b03d04169a66033d894d03e7b"
+        ],
+        "reservation": "需12306购票。",
+        "rail_segment_id": "ff6ce18b03d04169a66033d894d03e7b-return-590f48a8c27d-2",
+        "fixed_time": true,
+        "includes_transfer": false,
+        "transfer_predecessor_id": null,
+        "optional": false,
+        "location": "石家庄站",
+        "city": "石家庄市",
+        "travel_mode": "walking",
+        "transfer_reliability": "real",
+        "min_duration_minutes": null,
+        "place_reference": null
+      }
+    ],
+    "costs": [
+      {
+        "id": "verified_rail_transport",
+        "label": "往返铁路：建议席别，4 段 × 2 人",
+        "unit_cents": 86000,
+        "quantity": 1,
+        "basis": "total",
+        "reliability": "real",
+        "evidence_ids": [
+          "ff6ce18b03d04169a66033d894d03e7b"
+        ],
+        "category": "rail",
+        "activity_ids": []
+      },
+      {
+        "id": "food",
+        "label": "基本餐饮",
+        "unit_cents": null,
+        "quantity": 6,
+        "basis": "person_day",
+        "reliability": "unknown",
+        "evidence_ids": [],
+        "category": "food",
+        "activity_ids": []
+      },
+      {
+        "id": "local_transport",
+        "label": "市内交通与接驳",
+        "unit_cents": null,
+        "quantity": 1,
+        "basis": "total",
+        "reliability": "unknown",
+        "evidence_ids": [],
+        "category": "local_transport",
+        "activity_ids": []
+      },
+      {
+        "id": "lodging",
+        "label": "住宿",
+        "unit_cents": null,
+        "quantity": 4,
+        "basis": "room_night",
+        "reliability": "unknown",
+        "evidence_ids": [],
+        "category": "lodging",
+        "activity_ids": []
+      },
+      {
+        "id": "ticket_a-d1-zhanqiao",
+        "label": "栈桥景区晨间漫步 · 门票",
+        "unit_cents": null,
+        "quantity": 2,
+        "basis": "person",
+        "reliability": "unknown",
+        "evidence_ids": [],
+        "category": "tickets",
+        "activity_ids": [
+          "a-d1-zhanqiao"
+        ]
+      },
+      {
+        "id": "ticket_a-d1-xinhaoshan",
+        "label": "信号山公园俯瞰老城 · 门票",
+        "unit_cents": null,
+        "quantity": 2,
+        "basis": "person",
+        "reliability": "unknown",
+        "evidence_ids": [],
+        "category": "tickets",
+        "activity_ids": [
+          "a-d1-xinhaoshan"
+        ]
+      },
+      {
+        "id": "ticket_a-d2-badaguan",
+        "label": "八大关风景区漫步 · 门票",
+        "unit_cents": null,
+        "quantity": 2,
+        "basis": "person",
+        "reliability": "unknown",
+        "evidence_ids": [],
+        "category": "tickets",
+        "activity_ids": [
+          "a-d2-badaguan"
+        ]
+      }
+    ],
+    "rail_journeys": [
+      {
+        "id": "ff6ce18b03d04169a66033d894d03e7b-outbound-80f8e649829b",
+        "direction": "outbound",
+        "segments": [
+          {
+            "id": "ff6ce18b03d04169a66033d894d03e7b-outbound-80f8e649829b-1",
+            "train_code": "G1289",
+            "from_station": "保定东",
+            "to_station": "石家庄",
+            "departure": "2026-11-20T15:47:00+08:00",
+            "arrival": "2026-11-20T16:21:00+08:00",
+            "duration": "00:34",
+            "seats": [
+              {
+                "name": "商务座",
+                "price_cents": 20500,
+                "availability": "6"
+              },
+              {
+                "name": "一等座",
+                "price_cents": 10400,
+                "availability": "5"
+              },
+              {
+                "name": "二等座",
+                "price_cents": 6500,
+                "availability": "有"
+              },
+              {
+                "name": "无座",
+                "price_cents": 6500,
+                "availability": "15"
+              }
+            ],
+            "suggested_seat": "二等座"
+          },
+          {
+            "id": "ff6ce18b03d04169a66033d894d03e7b-outbound-80f8e649829b-2",
+            "train_code": "K1215",
+            "from_station": "石家庄",
+            "to_station": "青岛北",
+            "departure": "2026-11-20T19:08:00+08:00",
+            "arrival": "2026-11-21T05:15:00+08:00",
+            "duration": "10:07",
+            "seats": [
+              {
+                "name": "硬座",
+                "price_cents": 11200,
+                "availability": "无"
+              },
+              {
+                "name": "软卧",
+                "price_cents": 30100,
+                "availability": "14"
+              },
+              {
+                "name": "硬卧",
+                "price_cents": 19400,
+                "availability": "有"
+              },
+              {
+                "name": "无座",
+                "price_cents": 11200,
+                "availability": "无"
+              }
+            ],
+            "suggested_seat": "硬卧"
+          }
+        ],
+        "queried_at": "2026-11-19T15:40:17.371545+00:00",
+        "evidence_id": "ff6ce18b03d04169a66033d894d03e7b",
+        "recommended": true,
+        "transfer_note": "石家庄站内换乘，间隔 167 分钟；规划建议至少留45分钟",
+        "availability_note": "所列席别中有满足本次人数的坐席；以付款前库存为准"
+      },
+      {
+        "id": "ff6ce18b03d04169a66033d894d03e7b-return-590f48a8c27d",
+        "direction": "return",
+        "segments": [
+          {
+            "id": "ff6ce18b03d04169a66033d894d03e7b-return-590f48a8c27d-1",
+            "train_code": "K1216",
+            "from_station": "青岛北",
+            "to_station": "石家庄",
+            "departure": "2026-11-22T09:59:00+08:00",
+            "arrival": "2026-11-22T21:02:00+08:00",
+            "duration": "11:03",
+            "seats": [
+              {
+                "name": "硬座",
+                "price_cents": 11200,
+                "availability": "有"
+              },
+              {
+                "name": "软卧",
+                "price_cents": 30100,
+                "availability": "有"
+              },
+              {
+                "name": "硬卧",
+                "price_cents": 19400,
+                "availability": "有"
+              },
+              {
+                "name": "无座",
+                "price_cents": 11200,
+                "availability": "无"
+              }
+            ],
+            "suggested_seat": "硬座"
+          },
+          {
+            "id": "ff6ce18b03d04169a66033d894d03e7b-return-590f48a8c27d-2",
+            "train_code": "G6276",
+            "from_station": "石家庄",
+            "to_station": "保定东",
+            "departure": "2026-11-22T21:47:00+08:00",
+            "arrival": "2026-11-22T22:25:00+08:00",
+            "duration": "00:38",
+            "seats": [
+              {
+                "name": "商务座",
+                "price_cents": 20500,
+                "availability": "8"
+              },
+              {
+                "name": "一等座",
+                "price_cents": 9400,
+                "availability": "有"
+              },
+              {
+                "name": "二等座",
+                "price_cents": 5900,
+                "availability": "有"
+              },
+              {
+                "name": "无座",
+                "price_cents": 5900,
+                "availability": "无"
+              }
+            ],
+            "suggested_seat": "二等座"
+          }
+        ],
+        "queried_at": "2026-11-19T15:40:17.371545+00:00",
+        "evidence_id": "ff6ce18b03d04169a66033d894d03e7b",
+        "recommended": true,
+        "transfer_note": "石家庄站内换乘，间隔 45 分钟；规划建议至少留45分钟",
+        "availability_note": "所列席别中有满足本次人数的坐席；以付款前库存为准"
+      }
+    ],
+    "summary": "跨夜抵达、早班返程的真实失败案例。",
+    "transport": [],
+    "lodging_food": [],
+    "weather_strategy": "",
+    "unknowns": [],
+    "checklist": []
+  },
+  "routes": []
+}

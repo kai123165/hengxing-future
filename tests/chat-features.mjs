@@ -1,0 +1,32 @@
+import {chromium} from '@playwright/test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+const browser=await chromium.launch({channel:'msedge',headless:true,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--use-file-for-fake-audio-capture='+path.resolve('tests/fixtures/voice-test.wav')]});
+const page=await browser.newPage({viewport:{width:1440,height:1000}});const errors=[];let sends=0;
+page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()==='POST'&&/\/sessions\/[^/]+\/messages$/.test(r.url()))sends++});
+try{
+ await page.goto('http://127.0.0.1:8000/#workspace',{waitUntil:'networkidle'});
+ await page.getByRole('button',{name:'新建对话',exact:true}).click();
+ const textbox=page.getByRole('textbox',{name:'向主智能体输入需求',exact:true});
+ await textbox.fill('你好');await textbox.press('Shift+Enter');assert.equal(sends,0);assert.equal(await textbox.inputValue(),'你好\n');
+ await textbox.dispatchEvent('compositionstart');await textbox.press('Enter');assert.equal(sends,0);await textbox.dispatchEvent('compositionend');
+ const sent=page.waitForResponse(r=>r.url().endsWith('/messages')&&r.request().method()==='POST');
+ await textbox.press('Enter');assert.equal((await sent).status(),200);assert.equal(sends,1);
+ assert.equal(await page.locator('.inline-execution').count(),0);
+ await textbox.fill('出行偏好：');
+ await page.getByRole('button',{name:'语音输入',exact:true}).click();
+ await page.waitForTimeout(6000);
+ const audio=page.waitForResponse(r=>r.url().endsWith('/voice/transcribe'));
+ await page.getByRole('button',{name:'停止语音输入',exact:true}).click();assert.equal((await audio).status(),200);
+ await page.waitForFunction(()=>document.querySelector('textarea')?.value.includes('北京'));
+ assert.ok((await textbox.inputValue()).startsWith('出行偏好：'));assert.equal(sends,1);
+ await page.screenshot({path:'.qa/chat-voice-transcript.png'});
+ await page.getByRole('button',{name:'新建对话',exact:true}).click();await page.waitForFunction(()=>document.querySelector('textarea')?.value==='');
+ await page.getByRole('button',{name:'删除当前对话',exact:true}).click();await page.getByRole('dialog',{name:'删除对话确认',exact:true}).waitFor();
+ const removed=page.waitForResponse(r=>r.request().method()==='DELETE'&&r.url().includes('/api/sessions/'));
+ await page.getByRole('button',{name:'确认删除对话',exact:true}).click();const deleted=await removed;assert.equal(deleted.status(),200);
+ const data=await deleted.json();assert.equal((await page.request.get('http://127.0.0.1:8000/api/sessions/'+data.session_id)).status(),404);
+ await page.getByRole('button',{name:'智能体协同',exact:true}).click();assert.equal(await page.locator('.execution-log').count(),0);assert.equal(await page.getByText('标准事件结构',{exact:true}).count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('PASS: Enter send; Shift+Enter newline; Chinese IME guard; real microphone pipeline with synthetic public speech → DeepSeek ASR → editable transcript; no automatic send; conversation deletion; no execution debug widgets.');
+}finally{await browser.close();}

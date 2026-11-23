@@ -1,0 +1,12 @@
+import React,{useEffect,useRef} from 'react';
+import {AlertCircle,ArrowLeft,Check,Pause,Play,X} from 'lucide-react';
+import {createPortal} from 'react-dom';
+import ExecutionPanel from './ExecutionPanel';
+import WorkspaceScenery from './WorkspaceScenery';
+
+export default function RunOverlay({engine,onClose,onCommand,pending,still=false}){
+ const root=useRef(),close=useRef(onClose);close.current=onClose;
+ const active=['running','paused'].includes(engine.status);
+ useEffect(()=>{const previous=document.activeElement,overflow=document.body.style.overflow;document.body.style.overflow='hidden';root.current?.querySelector('button')?.focus();function key(e){if(e.key==='Escape'){e.preventDefault();close.current()}if(e.key==='Tab'){const buttons=root.current?.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled])');if(!buttons?.length)return;const first=buttons[0],last=buttons[buttons.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}}document.addEventListener('keydown',key);return()=>{document.body.style.overflow=overflow;document.removeEventListener('keydown',key);if(previous?.isConnected)previous.focus?.();else document.querySelector('.composer textarea')?.focus()}},[]);
+ return createPortal(<div ref={root} className="run-overlay workspace-floral-overlay" role="dialog" aria-modal="true" aria-label="实时编排指挥中心"><WorkspaceScenery still={still}/><header className="run-overlay-bar"><button onClick={onClose}><ArrowLeft size={16}/>返回对话</button><span>{engine.simple?'专项查询':'旅行规划'} / 实时协同</span><div>{active&&<><button disabled={pending} onClick={()=>onCommand(engine.status==='paused'?'resume':'pause')}>{engine.status==='paused'?<Play size={13}/>:<Pause size={13}/>} {engine.status==='paused'?'继续查询':'暂停分派'}</button><button disabled={pending} onClick={()=>onCommand('cancel')}>取消任务</button></>}<button onClick={onClose} aria-label="关闭编排动画"><X size={17}/></button></div></header><main className="run-overlay-body"><div className="run-overlay-inner">{!active&&<div className={'run-outcome '+(engine.status==='stopped'?'warning':'')} role="status">{engine.status==='stopped'?<AlertCircle size={18}/>:<Check size={18}/>}<span>{engine.status==='done'?(engine.simple?'查询完成，结果已送回对话。':'路书已生成，已送回对话。'):engine.status==='negotiation'?'需要你确认下一步安排。':'本轮任务已结束，请在对话中查看说明。'}</span><small>即将自动返回对话</small></div>}<ExecutionPanel engine={engine}/></div></main></div>,document.body)
+}
