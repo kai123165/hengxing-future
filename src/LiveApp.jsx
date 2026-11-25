@@ -1,7 +1,8 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState,lazy,Suspense} from 'react';
-import {Compass,MessageSquare,BookOpen,Users,Workflow,Wrench,Plus,Send,ArrowLeft,Download,Printer,X,LayoutDashboard,Settings,Database,Check,AlertCircle,Trash2,Search,ArrowUpRight,TrainFront} from 'lucide-react';
+import {Compass,MessageSquare,BookOpen,Users,Workflow,Wrench,Plus,Send,ArrowLeft,Download,Printer,X,LayoutDashboard,Settings,Database,Check,AlertCircle,Trash2,Search,ArrowUpRight,TrainFront,Map} from 'lucide-react';
 import ReportMarkdown from './ReportMarkdown';
 import ReportQuality from './ReportQuality';
+import TripMap from './TripMap';
 import {readPreferences} from './preferences';
 const KnowledgePage=lazy(()=>import('./KnowledgePage'));
 const SettingsPage=lazy(()=>import('./SettingsPage'));
@@ -22,11 +23,12 @@ import './management.css';
 import './live.css';
 import './report.css';
 const shanghaiDate=(offset=0)=>{const d=new Date();d.setUTCDate(d.getUTCDate()+offset);return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)};
-const defaultRequirements=()=>({origin:'',destination:'',departure:shanghaiDate(1),returning:shanghaiDate(3),people:2,rooms:2,budget_cents:200000,preferences:[],hard_constraints:[],source_message_ids:[],version:1,confirmed:false});
+const defaultRequirements=()=>({origin:'',destination:'',transport_mode:'rail',departure:shanghaiDate(1),returning:shanghaiDate(3),people:2,rooms:2,budget_cents:200000,preferences:[],hard_constraints:[],source_message_ids:[],version:1,confirmed:false});
 const nav=[['dashboard','总览',LayoutDashboard],['chat','智能对话',MessageSquare],['reports','我的路书',BookOpen],['members','智能体成员',Users],['agents','智能体协同',Workflow],['tools','MCP',Wrench],['knowledge','RAG 知识库',Database],['settings','设置',Settings]];
 export default function LiveApp({entry,onHome}){
  const [sessions,setSessions]=useState([]),[sid,setSid]=useState(''),[page,setPage]=useState('chat'),[run,setRun]=useState(null),[draft,setDraft]=useState(''),[req,setReq]=useState(null),[tools,setTools]=useState([]),[error,setError]=useState(''),[pending,setPending]=useState(true),[screen,setScreen]=useState(false),[reader,setReader]=useState(null),[health,setHealth]=useState(null),[filter,setFilter]=useState(''),[memoryOpen,setMemoryOpen]=useState(false),[deletingChat,setDeletingChat]=useState(null);
  const [preferences,setPreferences]=useState(readPreferences);
+ const [reportVersion,setReportVersion]=useState('full');
  useEffect(()=>{document.documentElement.dataset.reduceMotion=String(preferences.reducedMotion);try{localStorage.setItem('xiaoxu.preferences',JSON.stringify(preferences))}catch{}},[preferences]);
  const refreshVersion=useRef(0),stickToBottom=useRef(true),chatScroll=useRef();
  const [sending,setSending]=useState(''),[unread,setUnread]=useState(false);
@@ -65,9 +67,10 @@ export default function LiveApp({entry,onHome}){
  }
  async function command(cmd){await action(async()=>{await api('/runs/'+run.id+'/commands/'+cmd,{});await refresh()})}
  async function resolveConflict(choice,budget_cents=null){refreshVersion.current++;await action(async()=>{const r=await api('/runs/'+run.id+'/responses',{question_id:run.question.id,requirement_version:run.requirements.version,action:choice,budget_cents});setRun({...r,events:[]});if(choice!=='decline')setScreen(preferences.autoOpenTrace);await refresh()})}
- const openReport=useCallback(async id=>{await action(async()=>setReader(await api('/plans/'+id)))},[]);
+ const openReport=useCallback(async id=>{await action(async()=>{setReader(await api('/plans/'+id));setReportVersion('full')})},[]);
  const editRequirements=useCallback(()=>setReq(session?.requirements),[session?.requirements]);
- function download(){const blob=new Blob([reader.markdown],{type:'text/markdown;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='衡行未来-'+reader.id+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+ const activeMarkdown=reportVersion==='simple'&&reader?.simple_markdown?reader.simple_markdown:reader?.markdown||'';
+ function download(){const blob=new Blob([activeMarkdown],{type:'text/markdown;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='衡行未来-'+reader.id+(reportVersion==='simple'?'-简化版':'')+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
  const lastMessage=session?.messages.at(-1);
  const showTripCard=Boolean(req||(!pending&&session?.trip_card?.message_id===lastMessage?.id&&['trip_options','confirm'].includes(lastMessage?.kind)));
  const choiceInitial=req||session?.requirements_draft||session?.requirements||{};
@@ -82,14 +85,14 @@ export default function LiveApp({entry,onHome}){
 
 <div ref={bottom}/></div></div><div className="composer-area">{unread&&<button className="new-message-button" onClick={()=>{stickToBottom.current=true;setUnread(false);bottom.current?.scrollIntoView({behavior:'smooth'})}}>有新消息 · 回到底部</button>}{busy&&<div className="composer-running"><span>{run?.simple?'小序正在查询并整理信息…':'小序正在为你整理行程…'}</span><button onClick={()=>command(run.status==='paused'?'resume':'pause')}>{run.status==='paused'?'继续':'暂停分派'}</button><button onClick={()=>command('cancel')}>取消任务</button></div>}<ChatComposer value={draft} onChange={setDraft} onSend={send} pending={pending} disabled={!sid} sessionId={sid} cloudVoice={health?.voice_input==='deepseek'}/></div></section></div>
  :page==='dashboard'?<div className="feature-page"><div className="feature-heading"><div className="overline">YOUR TRAVEL SPACE</div><h1>让每一次出发，都更有把握。</h1><p>需求、证据、方案与独立验证，在同一个旅行空间。</p></div><div className="dashboard-metrics">{[['旅行对话',sessions.length],['已生成路书',reports.length],['查询能力类别',5],['已配置服务',tools.length]].map(([label,n])=><div key={label}><span>{label}</span><strong>{n}</strong></div>)}</div><div className="dashboard-hero"><div><h2>海风、老城，和慢时光。</h2><p>全国目的地 · 支持 2—14 天<br/>当前模型：{health?.model_configured?'已配置':'待配置'}；工具连接状态请查看 MCP 管理。</p><button className="primary" onClick={()=>{setPage('chat');setReq(defaultRequirements())}}>开始规划旅程</button></div><Compass size={120}/></div></div>
- :page==='reports'?<div className="feature-page"><div className="feature-heading"><h1>我的路书</h1><p>同一份方案生成网页、Markdown 与打印内容。</p></div><div className="recent-grid">{reports.map(m=><button key={m.id} onClick={()=>openReport(m.plan_id)}><BookOpen/><h3>旅行详细路书</h3><p>{m.text}</p><small>{m.created_at}</small></button>)}</div>{!reports.length&&<p>还没有路书，先在智能对话中确认需求。</p>}</div>
+ :page==='reports'?<div className="feature-page"><div className="feature-heading"><h1>我的路书</h1><p>每份方案同时提供完整版、简化版与行程地图，支持阅读、下载、打印和按天查看路线。</p></div><div className="recent-grid">{reports.map(m=><button key={m.id} onClick={()=>openReport(m.plan_id)}><BookOpen/><h3>旅行详细路书</h3><p>{m.text}</p><small>{m.created_at}</small></button>)}</div>{!reports.length&&<p>还没有路书，先在智能对话中确认需求。</p>}</div>
  :page==='members'?<Suspense fallback={<p className="feature-page">正在读取团队配置…</p>}><PlatformConsole engine={engine} tools={tools.map(t=>({...t,agents:t.capabilities}))} requirements={session?.requirements} onOpenTrace={()=>setPage('agents')} onOpenTools={()=>setPage('tools')}/></Suspense>
  :page==='agents'?<div className="feature-page"><ExecutionPanel engine={engine} speed={1} onPause={()=>command(run?.status==='paused'?'resume':'pause')}/></div>
  :page==='knowledge'?<Suspense fallback={<p className="feature-page">正在读取知识库…</p>}><KnowledgePage/></Suspense>
  :page==='settings'?<Suspense fallback={<p className="feature-page">正在读取设置…</p>}><SettingsPage preferences={preferences} onChange={setPreferences} onTools={()=>setPage('tools')}/></Suspense>
  :<ToolManager tools={tools} setTools={setTools} action={action} pending={pending}/>}
  </div>{screen&&run&&<RunOverlay engine={engine} onClose={()=>{setScreen(false);setPage('chat')}} onCommand={command} pending={pending} still={preferences.reducedMotion}/>}
- {reader&&<div className="reader-backdrop live-reader"><header className="reader-header"><button onClick={()=>setReader(null)}><ArrowLeft size={16}/>返回工作空间</button><span>旅行路书</span><div><button onClick={download}><Download size={16}/>Markdown</button><button onClick={()=>window.print()}><Printer size={16}/>打印 / 保存 PDF</button></div></header><article className="live-document"><ReportQuality quality={reader.quality} validation={reader.validation}/><ReportMarkdown>{reader.markdown}</ReportMarkdown></article></div>}
+ {reader&&<div className="reader-backdrop live-reader"><header className="reader-header"><button onClick={()=>setReader(null)}><ArrowLeft size={16}/>返回工作空间</button><span>旅行路书</span><div className="reader-version-switch" role="group" aria-label="路书版本"><button className={reportVersion==='full'?'active':''} aria-pressed={reportVersion==='full'} onClick={()=>setReportVersion('full')}>完整版</button><button className={reportVersion==='simple'?'active':''} aria-pressed={reportVersion==='simple'} disabled={!reader.simple_markdown} title={reader.simple_markdown?'每天去哪、吃什么、怎么穿':'旧路书暂无简化版'} onClick={()=>setReportVersion('simple')}>简化版</button></div><div className="reader-actions"><button className={reportVersion==='map'?'active':''} aria-pressed={reportVersion==='map'} onClick={()=>setReportVersion('map')} disabled={!reader.map_data?.days?.length} title={reader.map_data?.days?.length?'查看当天地点、天气和导航':'旧路书暂无行程地图'}><Map size={16}/>行程地图</button>{reportVersion!=='map'&&<><button onClick={download}><Download size={16}/>Markdown</button><button onClick={()=>window.print()}><Printer size={16}/>打印 / 保存 PDF</button></>}</div></header><article className={'live-document '+(reportVersion==='simple'?'simple-document':'')}>{reportVersion==='map'&&reader.map_data?<TripMap key={reader.id} data={reader.map_data}/>:<>{reportVersion==='full'&&<ReportQuality quality={reader.quality} validation={reader.validation}/>}<ReportMarkdown>{activeMarkdown}</ReportMarkdown></>}</article></div>}
  {memoryOpen&&<MemoryDialog key={sid} sessionId={sid} onClose={()=>setMemoryOpen(false)} onReset={()=>{if(sidRef.current===sid){setReq(null);return refresh(sid)}}}/>}
  {deletingChat&&<div className="modal-backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="删除对话确认"><h2>删除这段对话？</h2><p>“{deletingChat.title}”的聊天记录及关联路书会一起删除。正在进行的规划会停止，此操作无法撤销。</p><div className="modal-actions"><button className="secondary" disabled={pending} onClick={()=>setDeletingChat(null)}>保留对话</button><button className="danger-button" disabled={pending} onClick={removeChat}>确认删除对话</button></div></section></div>}
  </div></>

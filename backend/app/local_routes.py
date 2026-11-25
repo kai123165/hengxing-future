@@ -184,9 +184,13 @@ async def enrich(plan, configs, gateway, emit, cache):
     legs={s.id:s for j in plan.rail_journeys for s in j.segments}
     previous=None;alternative_legs=0
     for activity in sorted(plan.activities,key=lambda a:a.start):
-        if activity.rail_segment_id:
-            leg=legs.get(activity.rail_segment_id)
-            if leg:previous=(activity.end.date(),'',station_key(leg.to_station)+'站',activity.id)
+        if activity.rail_segment_id or activity.driving_journey_id:
+            if activity.driving_journey_id:
+                leg=next((item for item in plan.driving_journeys if item.id==activity.driving_journey_id),None)
+                if leg:previous=(activity.end.date(),'',leg.destination,activity.id)
+            elif activity.rail_segment_id:
+                leg=legs.get(activity.rail_segment_id)
+                if leg:previous=(activity.end.date(),'',station_key(leg.to_station)+'站',activity.id)
             continue
         location=plan.requirements.destination_location
         city=activity.city or (location.city if location else plan.requirements.destination)
@@ -212,6 +216,7 @@ async def enrich(plan, configs, gateway, emit, cache):
                 origin=await point(city,source);dest=await point(city,target)
                 if origin and dest:
                     mode=activity.travel_mode
+                    if plan.requirements.transport_mode=='driving':mode='driving' if mode!='walking' else 'walking'
                     name='maps_direction_'+('transit_integrated' if mode=='transit' else mode)
                     if name in allowed:
                         args={'origin':origin,'destination':dest}
@@ -228,7 +233,7 @@ async def enrich(plan, configs, gateway, emit, cache):
                             capacity=(activity.end-activity.start).total_seconds()/60-(0 if activity.includes_transfer else 15)
                             if minutes>capacity and alternative_legs<4:
                                 alternative_legs+=1;options=[]
-                                for alternative in ('driving','transit'):
+                                for alternative in (('driving','walking') if plan.requirements.transport_mode=='driving' else ('driving','transit')):
                                     alt_name='maps_direction_'+('transit_integrated' if alternative=='transit' else alternative)
                                     if alternative==mode or alt_name not in allowed:continue
                                     alt_args={'origin':origin,'destination':dest}
@@ -265,6 +270,9 @@ async def travel_matrix(plan, configs, gateway, emit, cache, *, max_pairs=80):
     location=plan.requirements.destination_location
     default_city=location.city if location else plan.requirements.destination
     def place(a,exit=False):
+        if a.driving_journey_id:
+            journey=next((j for j in plan.driving_journeys if j.id==a.driving_journey_id),None)
+            if journey:return (journey.destination if exit else journey.origin),''
         if a.rail_segment_id in legs:
             leg=legs[a.rail_segment_id]
             return station_key(leg.to_station if exit else leg.from_station)+'站',''
@@ -299,6 +307,7 @@ async def travel_matrix(plan, configs, gateway, emit, cache, *, max_pairs=80):
         source,target=points[city,origin],points[city,destination]
         if not source or not target:return None
         mode=after.travel_mode
+        if plan.requirements.transport_mode=='driving':mode='driving' if mode!='walking' else 'walking'
         name='maps_direction_'+('transit_integrated' if mode=='transit' else mode)
         if name not in client.allowed:return None
         args={'origin':source,'destination':target}

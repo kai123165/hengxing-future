@@ -222,6 +222,12 @@ class ToolGateway:
                 await self.hotel_details(evidence.values.setdefault('responses',[]),
                     evidence.values.setdefault('errors',[]),catalog,configs,emit)
             return evidence
+        if domain=='traffic' and getattr(req,'transport_mode',None)=='driving':
+            from .driving import query_round_trip
+            async def driving_call(call):
+                validate_calls({'calls':[call]},catalog)
+                return await self.call(configs,call,emit,domain)
+            return await query_round_trip(req,catalog,driving_call)
         if domain=='traffic' and any(t['service']=='railway-12306' and t['name']=='get-tickets' for t in catalog):
             from .railway import query_round_trip
             async def rail_call(call):

@@ -1,9 +1,10 @@
 import asyncio
 from time import perf_counter
-from .contracts import Requirements, WeatherQuery, ServiceQuery, Task
+from .contracts import Requirements, WeatherQuery, ServiceQuery, Task, Cost
 from .weather import weather_reply
 from .store import uid, now
-from .validator import validate, render
+from .validator import validate
+from .report import render, render_simple, build_map_data
 from .errors import describe, ExecutionError
 
 TERMINAL={'completed','waiting_user','failed','cancelled'}
@@ -92,6 +93,50 @@ class Coordinator:
             from .journey_time import solve_with_fallback as solve_itinerary
             from .budget import apply_budget,budget_rank,prepare_budget,summarize,budget_change,budget_signature
             preflight = prepare_budget(req, ev)
+            if req.transport_mode=='driving':
+                from .driving import evidence_driving,long_drives,round_trip as driving_round_trip,duration_text
+                from .contracts import Plan
+                from .conflicts import build_question
+                driving_journeys,driving_notes=evidence_driving(ev)
+                if not driving_round_trip(driving_journeys):
+                    plan=Plan(version=1,requirement_version=req.version,requirements=req,
+                        summary='尚未取得可核实的往返自驾路线，本次不生成虚构的驾驶路书。',base='',activities=[],
+                        costs=[Cost.model_validate(c) for c in preflight['necessary_costs']],transport=[],lodging_food=[],
+                        weather_strategy='',unknowns=preflight['unknown'],checklist=[],driving_journeys=driving_journeys,
+                        driving_query_notes=driving_notes,budget_preflight=preflight)
+                    total=preflight['quoted_cents']+preflight['estimated_cents']
+                    report={'status':'fail','total_cents':total,'remaining_cents':req.budget_cents-total,
+                        'issues':[{'code':'DRIVING_ROUTE_MISSING','status':'fail','detail':'往返驾驶路线不完整，请检查起终点定位后重新查询。'}],
+                        'budget_sources':summarize(plan.costs,req)}
+                    pid=uid();self.store.put('plans',dict(id=pid,run_id=id,session_id=run['session_id'],
+                        plan=plan.model_dump(mode='json'),validation=report,status='failed'))
+                    latest=self.store.get('runs',id);latest.update(selected_plan_id=pid);self.store.put('runs',latest)
+                    self.store.message(run['session_id'],'assistant','尚未取得可核实的往返自驾路线。请检查出发地和目的地的具体位置后重新规划；本次没有虚构驾驶时间或路线。',kind='negotiation',run_id=id)
+                    emit('driving.route_unavailable','planner','failed','往返自驾路线不完整，已停止生成',repair_round=0,payload=report)
+                    self.finish(id,'failed','planner','往返自驾路线不完整，未发布路书')
+                    return
+                excessive=long_drives(driving_journeys)
+                if excessive:
+                    details=[]
+                    for journey in excessive:
+                        details.append(f'{journey.origin} → {journey.destination} 的{"去程" if journey.direction=="outbound" else "返程"}驾驶约 {duration_text(journey.duration_seconds)}，已超过10小时')
+                    plan=Plan(version=1,requirement_version=req.version,requirements=req,
+                        summary='单程驾驶时间过长，先请确认增加天数或途中停留，不自动生成强行赶路的方案。',base='',activities=[],
+                        costs=[Cost.model_validate(c) for c in preflight['necessary_costs']],transport=[],lodging_food=[],
+                        weather_strategy='',unknowns=preflight['unknown'],checklist=[],driving_journeys=driving_journeys,
+                        driving_query_notes=driving_notes,budget_preflight=preflight)
+                    total=preflight['quoted_cents']+preflight['estimated_cents']
+                    report={'status':'fail','total_cents':total,'remaining_cents':req.budget_cents-total,
+                        'issues':[{'code':'DRIVING_SINGLE_LEG_TOO_LONG','status':'fail','detail':'；'.join(details)}],
+                        'budget_sources':summarize(plan.costs,req)}
+                    pid=uid();self.store.put('plans',dict(id=pid,run_id=id,session_id=run['session_id'],
+                        plan=plan.model_dump(mode='json'),validation=report,status='driving_confirmation'))
+                    question=dict(id=uid(),requirement_version=req.version,**build_question(report,plan,req,0))
+                    latest=self.store.get('runs',id);latest.update(status='waiting_user',selected_plan_id=pid,question=question);self.store.put('runs',latest)
+                    self.store.message(run['session_id'],'assistant',question['text'],kind='negotiation',run_id=id,question=question)
+                    emit('driving.duration_confirmation','planner','failed',question['text'],repair_round=0,payload=report)
+                    emit('user_input.required','planner','failed',question['text'],repair_round=0)
+                    return
 
             async def search_economic_rail():
                 nonlocal evidence,ev,preflight,previous,baseline
@@ -142,7 +187,7 @@ class Coordinator:
             rail_costs=[c for c in preflight['necessary_costs'] if c['category']=='rail']
             rail_total=sum(c['unit_cents']*c['quantity'] for c in rail_costs if c['unit_cents'] is not None)
             if rail_searched and rail_costs and all(c['unit_cents'] is not None for c in rail_costs) and rail_total>req.budget_cents:
-                from .contracts import Plan,Cost
+                from .contracts import Plan
                 from .railway import evidence_rail
                 from .conflicts import build_question
                 journeys,notes=evidence_rail(ev)
@@ -186,7 +231,7 @@ class Coordinator:
                     queries=ServiceQuery(requests=[
                         QueryRequest(capability='hotel',question=question+'查找交通方便的经济住宿替代候选，比较位置和总费用口径；房价房态缺失时明确说明。'),
                         QueryRequest(capability='food',question=question+'查找活动区域附近的平价餐饮替代候选，说明人均消费依据。'),
-                        QueryRequest(capability='traffic',question=question+'比较到站接驳和活动动线中的地铁公交方案，寻找减少打车和折返的替代路线。'),
+                        QueryRequest(capability='traffic',question=question+('比较酒店、景点与餐饮区域之间的自驾和步行路线，优先顺路、少折返并核对停车。' if req.transport_mode=='driving' else '比较到站接驳和活动动线中的地铁公交方案，寻找减少打车和折返的替代路线。')),
                     ])
                     tasks=await self.supervisor.query_dag(queries)
                     for task in tasks:
@@ -255,7 +300,7 @@ class Coordinator:
                 prior_report=report
                 plan,fact_changes=reconcile(plan,ev)
                 plan=attach_windows(plan,ev)
-                self.phase(id,'synthesizing','planner','按车次、接驳、开放时间与预算统一求解活动顺序和时段')
+                self.phase(id,'synthesizing','planner','按'+('往返自驾' if req.transport_mode=='driving' else '车次')+'、接驳、开放时间与预算统一求解活动顺序和时段')
                 plan=await asyncio.to_thread(solve_itinerary,plan,req,routes)
                 emit('schedule.solved','planner','success' if plan.computation['status'] in ('OPTIMAL','FEASIBLE') else 'running',
                      '行程时间与费用已计算' if plan.computation['status'] in ('OPTIMAL','FEASIBLE') else '本轮约束尚未满足，携带计算结果继续调整候选',
@@ -314,13 +359,20 @@ class Coordinator:
                 emit('quality.checked','validator','failed' if report['status']=='fail' else 'success','已核对关键事实与用户偏好，保存本轮修复对照',plan_version=plan.version,payload=quality['repair'])
                 emit('validation.completed','validator','failed' if report['status']=='fail' else 'success',f'方案 v{version}：{report["status"]}，已知费用 ¥{report["total_cents"]/100:.2f}',plan_version=version,repair_round=version-1,payload=report)
                 if report['status']!='fail':
-                    self.phase(id,'rendering','output','从同一方案生成网页、Markdown 与打印内容')
-                    record=self.store.get('plans',pid); record['markdown']=render(plan,report,ev);record['document_format_version']=5; self.store.put('plans',record)
+                    self.phase(id,'rendering','output','从同一方案生成完整版、简化版与行程地图')
+                    record=self.store.get('plans',pid)
+                    record.update(
+                        markdown=render(plan,report,ev),
+                        simple_markdown=render_simple(plan,report,ev),
+                        map_data=build_map_data(plan,report,ev),
+                        document_format_version=7
+                    )
+                    self.store.put('plans',record)
                     from .knowledge import city_introduction
                     intro=city_introduction(req.destination_location.city if req.destination_location else req.destination)
                     pricing=report.get('budget_sources') or {}
                     note='住宿或其他部分费用待核实，预算明细已单列。' if pricing.get('unknown') else ''
-                    lead='已生成基础路书。部分接驳和活动尚待核实，未发布其具体执行时间。' if plan.time_skeleton.get('partial') else '路书已生成。'
+                    lead='已生成基础路书。部分接驳和活动尚待核实，未发布其具体执行时间。' if plan.time_skeleton.get('partial') else '完整版、简化版和行程地图已生成。'
                     self.store.message(run['session_id'],'assistant',lead+note+intro['text'],kind='report',plan_id=pid,city_knowledge=intro['records'])
                     emit('report.ready','output','success','路书可读取',plan_id=pid,run_patch={'selected_plan_id':pid})
                     self.finish(id,'completed','output','本轮完成'); return
@@ -354,11 +406,12 @@ class Coordinator:
             failure_codes={i['code'] for i in report['issues'] if i['status']=='fail'}
             if plan.budget_preflight and failure_codes=={'SCHEDULE_DATA_MISSING'}:
                 from .report import render_pending_routes
-                self.phase(id,'rendering','output','保留已查车次和费用，生成接驳待核实草案')
+                self.phase(id,'rendering','output','保留已查'+('往返自驾路线' if req.transport_mode=='driving' else '车次')+'和费用，生成完整版、简化版与行程地图草案')
                 record=self.store.get('plans',pid)
-                record.update(status='partial_draft',document_format_version=5,markdown=render_pending_routes(plan,report))
+                record.update(status='partial_draft',document_format_version=7,markdown=render_pending_routes(plan,report),
+                    simple_markdown=render_simple(plan,report,ev),map_data=build_map_data(plan,report,ev))
                 self.store.put('plans',record)
-                self.store.message(run['session_id'],'assistant','已整理接驳待核实草案。已查车次和费用可先查看，缺少的路段已单独列出。',
+                self.store.message(run['session_id'],'assistant','已整理接驳待核实草案。已查'+('往返自驾路线' if req.transport_mode=='driving' else '车次')+'和费用可先查看，缺少的路段已单独列出。',
                     kind='report',plan_id=pid)
                 emit('report.ready','output','success','接驳待核实草案可读取',plan_id=pid,run_patch={'selected_plan_id':pid})
                 self.finish(id,'completed','output','已保留核对草案，接驳尚待确认')
@@ -366,9 +419,10 @@ class Coordinator:
             if (failure_codes=={'BUDGET_EXCEEDED'}
                 and report['total_cents']-req.budget_cents<=MAX_BUDGET_OVERRUN_CENTS):
                 report={**report,'budget_overrun':True}
-                self.phase(id,'rendering','output','生成带预算差额提醒的路书')
+                self.phase(id,'rendering','output','生成带预算差额提醒的完整版、简化版与行程地图')
                 record=self.store.get('plans',pid)
-                record.update(validation=report,status='estimated_draft',document_format_version=5,markdown=render(plan,report,ev))
+                record.update(validation=report,status='estimated_draft',document_format_version=7,markdown=render(plan,report,ev),
+                    simple_markdown=render_simple(plan,report,ev),map_data=build_map_data(plan,report,ev))
                 self.store.put('plans',record)
                 over=(report['total_cents']-req.budget_cents)/100
                 self.store.message(run['session_id'],'assistant',f'路书已生成。按当前已列费用计算，比预算高 ¥{over:,.2f}。',

@@ -80,7 +80,7 @@ def repair_context(report, plan, req, attempts, evidence=()):
         'policy': '优先在原预算、日期、人数、房间和硬约束内自行解决。可以重排、删减或替换可调整活动；不确定的开放预约与价格仍保留未知。不能重复无效修改，也不能要求用户为方案计算或排程错误放宽条件。'}
 
 
-def apply_activity_patch(previous, patch, verified_legs=None):
+def apply_activity_patch(previous, patch, verified_legs=None, protected_ids=()):
     """Allow real itinerary restructuring while keeping verified train legs intact."""
     original = previous['activities']
     existing = {a['id']: a for a in original}
@@ -97,6 +97,8 @@ def apply_activity_patch(previous, patch, verified_legs=None):
         raise ValueError('新增活动必须使用唯一的新编号')
     verified_legs = verified_legs or {}
     for id in removals:
+        if id in protected_ids:
+            raise ValueError('不能删除已核实的城际自驾活动，必须围绕真实驾驶路线调整其他活动')
         segment = existing[id].get('rail_segment_id')
         if segment:
             leg = verified_legs.get(segment)
@@ -106,6 +108,9 @@ def apply_activity_patch(previous, patch, verified_legs=None):
                 raise ValueError('不能删除真实列车活动，必须围绕乘车时刻调整其他活动')
     for update in updates:
         old = existing[update['id']]
+        if update['id'] in protected_ids and any(key in update and update[key] != old.get(key)
+                for key in ('start','end','driving_journey_id','origin_location','destination_location')):
+            raise ValueError('不能修改已核实城际自驾的路线或时间，只能调整其他活动')
         if old.get('rail_segment_id') and any(key in update and update[key] != old.get(key) for key in ('start', 'end', 'rail_segment_id')):
             candidate = {**old, **update}
             leg = verified_legs.get(candidate.get('rail_segment_id'))

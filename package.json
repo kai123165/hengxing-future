@@ -16,6 +16,8 @@
     "test:memory": "node tests/memory-browser.mjs",
     "test:query-ui": "node tests/query-flow-browser.mjs",
     "test:weather-ui": "node tests/weather-risk-browser.mjs",
+    "test:trip-map": "node tests/trip-map-browser.mjs",
+    "test:driving": "node tests/driving-browser.mjs",
     "test:conflict-ui": "node tests/conflict-browser.mjs",
     "test:platform": ".venv/Scripts/python -m pytest backend/tests/test_platform.py -q",
     "test:platform-ui": "node tests/platform-browser.mjs",

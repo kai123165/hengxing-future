@@ -11,7 +11,8 @@ def category(code):
     if code.startswith('WEATHER_'):return 'weather'
     if code=='BUDGET_EXCEEDED':return 'budget'
     if code in ('DUPLICATE_COST','COST_QUANTITY'):return 'calculation'
-    if code.startswith('RAIL_'):return 'traffic'
+    if code.startswith('RAIL_') or code=='DRIVING_SINGLE_LEG_TOO_LONG':return 'traffic'
+    if code.startswith('DRIVING_'):return 'system'
     if code in ('TIME_OVERLAP','TRANSFER_BUFFER_SHORT','ACTIVITY_DATE','DAY_MISSING') or code.startswith('SCHEDULE_'):return 'schedule'
     return 'system'
 
@@ -75,6 +76,8 @@ def explain_issue(issue,plan,req,report):
         return '「'+cost.get('label','费用项目')+'」被重复计费，需要先去重核算。'
     if code=='COST_QUANTITY':return detail+'；这是方案的费用数量错误，应重新核算。'
     if code=='TIMEZONE_MISSING':return (describe_activity(activity) if activity else '某项活动')+'没有标明时区，无法可靠核对先后顺序。'
+    if code=='DRIVING_SINGLE_LEG_TOO_LONG':
+        return detail+'。为安全起见，建议增加行程天数，或明确确认在途中城市停留休息后再继续；不会把这段驾驶强行塞进一天。'
     if code in ('RAIL_SEGMENT_UNKNOWN','RAIL_SEGMENT_DUPLICATE'):
         return (describe_activity(activity) if activity else '列车活动')+('引用了本次查询中不存在的车段。' if code=='RAIL_SEGMENT_UNKNOWN' else '重复安排了同一真实车段。')
     if code=='CONSTRAINT_CHANGED':return '生成方案使用的日期、人数、房间、预算或需求版本与已确认条件不一致，需要按原条件重新生成。'
@@ -109,8 +112,12 @@ def build_question(report,plan,req,repairs=3,business_only=False):
         for group in groups:
             if group['category']=='budget':group.update(title='预算待核算',suggestion='先修正方案和费用计算，再判断是否确实超出预算。')
     extreme=any(c['code']=='WEATHER_EXTREME_ALERT' for c in conflicts)
+    long_drive=any(c['code']=='DRIVING_SINGLE_LEG_TOO_LONG' for c in conflicts)
+    if long_drive:
+        for group in groups:
+            if group['category']=='traffic':group.update(title='单程驾驶过长',suggestion='建议增加行程天数；若途中停留，请补充经停城市与住宿安排后重排。')
     retry_labels={'budget':'保留预算，压缩方案','calculation':'按原条件重新核算','schedule':'按原日期重排时间','traffic':'重新查询车次并安排接驳','system':'按原条件重新生成','weather':'保留日期，调整活动','mixed':'保留条件，逐项修复'}
-    actions=[] if extreme else [{'id':'retry','label':retry_labels[kind]}]
+    actions=[] if extreme or long_drive else [{'id':'retry','label':retry_labels[kind]}]
     if allow_budget:actions.append({'id':'adjust_budget','label':'调整预算并重新核验'})
     edit_labels={'schedule':'调整行程天数或日期','traffic':'调整日期或起终点','budget':'调整住宿或行程'}
     if kinds & {'weather','traffic'} or allow_budget:actions.append({'id':'edit_requirements','label':edit_labels.get(kind,'调整日期或行程')})
@@ -120,7 +127,7 @@ def build_question(report,plan,req,repairs=3,business_only=False):
     if len(conflicts)>12:text+=f'\n另有 {len(conflicts)-12} 项，可展开冲突详情查看。'
     text+='\n\n'+ '\n'.join(g['title']+'：'+g['suggestion'] for g in groups)
     if conflicts:text+='\n\n原出行条件已保留。'+('当前仍未核验出可执行的安排，不需要你为排程问题放宽条件。' if kinds=={'schedule'} else '涉及出行条件的修改仍需你确认。')
-    return dict(explanation_version=3,requires_user=bool(kinds & {'budget','weather'}),kind=kind,groups=groups,conflicts=conflicts,actions=actions,can_adjust_budget=allow_budget,
+    return dict(explanation_version=3,requires_user=bool(kinds & {'budget','weather'}) or long_drive,kind=kind,groups=groups,conflicts=conflicts,actions=actions,can_adjust_budget=allow_budget,
         text=text,diagnostic=report,repairs=repairs,minimum_cents=report.get('total_cents',0),planned_total_cents=report.get('total_cents',0),budget_cents=req.get('budget_cents'))
 
 def latest_plan(store,run_id):

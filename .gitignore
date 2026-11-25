@@ -1,42 +1,24 @@
-# Credentials and local configuration
-.env
-.env.*
-!.env.example
-*.pem
-*.key
-
-# Installed dependencies and generated builds
 node_modules/
-.venv/
-venv/
 dist/
-build/
-*.egg-info/
-
-# Runtime data, caches, logs and generated reports
-backend/data/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.coverage
-htmlcov/
-coverage/
-playwright-report/
-test-results/
-*.log
-*.sqlite*
-*.db
 .qa/
+*.log
+.DS_Store
+.venv/
+backend/data/
+.env
+__pycache__/
+.pytest_cache/
+tmp/
+
+# Local recovery material, generated reports and distributable archives
 .local/
 output/
-tmp/
-*.zip
-
-# Editor and OS files
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-
-# App-local downloaded runtimes
-.runtime/
+发布包/
+*.sqlite3
+*.sqlite3-*
+.env.*
+!.env.example
+*.pyc
+docs/competition/*.html
+# Raw historical exports are retained locally, not uploaded
+docs/competition/03_相关证明材料/**/*.json

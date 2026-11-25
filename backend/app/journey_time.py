@@ -46,10 +46,130 @@ def skeleton(req,journeys):
             'policy':'continuous_timeline','changes':[],'pending_actions':[]}
 
 
+def driving_round_trip(journeys):
+    chosen = {}
+    for journey in journeys:
+        if journey.recommended:
+            if journey.direction in chosen: return None
+            chosen[journey.direction] = journey
+    return (chosen['outbound'], chosen['return']) if set(chosen) == {'outbound', 'return'} else None
+
+
+def driving_rest_minutes(journey):
+    return 30 if journey.duration_seconds > 2 * 3600 else 15
+
+
+def driving_skeleton(req, journeys):
+    pair = driving_round_trip(journeys)
+    if not pair: return {}
+    outbound, returning = pair
+    departure = datetime.combine(req.departure, time(8), TZ)
+    arrival = departure + timedelta(seconds=outbound.duration_seconds, minutes=driving_rest_minutes(outbound))
+    target_arrival = datetime.combine(req.returning, time(21), TZ)
+    leaving = target_arrival - timedelta(seconds=returning.duration_seconds, minutes=driving_rest_minutes(returning))
+    windows = []
+    for index in range((req.returning - req.departure).days + 1):
+        day = req.departure + timedelta(days=index)
+        start = max(datetime.combine(day, time(7), TZ), arrival)
+        end = min(datetime.combine(day, time(22), TZ), leaving - timedelta(minutes=20))
+        if end > start: windows.append({'date': str(day), 'start': start.isoformat(), 'end': end.isoformat(),
+                                        'minutes': int((end - start).total_seconds() / 60)})
+    return {'version': 1, 'mode': 'driving', 'arrival': arrival.isoformat(), 'leaving': leaving.isoformat(),
+            'outbound_departure': departure.isoformat(), 'return_arrival': target_arrival.isoformat(),
+            'windows': windows, 'lodging_nights': lodging_nights(req),
+            'driving_ids': [outbound.id, returning.id], 'policy': 'continuous_timeline', 'changes': [], 'pending_actions': []}
+
+
+def normalize_driving(plan, req):
+    from .timing import movable_logistics,confirmed_appointment
+    result = plan.model_copy(deep=True)
+    info = driving_skeleton(req, result.driving_journeys)
+    if not info:
+        result.time_skeleton = {}
+        return result
+    old_info = result.time_skeleton
+    result.time_skeleton = info
+    if old_info.get('partial'):
+        result.time_skeleton.update(partial=True, pending_actions=old_info.get('pending_actions', []))
+    pair = driving_round_trip(result.driving_journeys)
+    journeys = {journey.id: journey for journey in pair}
+    changes, seen, activities = [], set(), []
+    for activity in result.activities:
+        if activity.rail_segment_id:
+            changes.append({'id':activity.id,'action':'remove_rail_from_driving_plan'});continue
+        journey = journeys.get(activity.driving_journey_id)
+        if journey:
+            if journey.id in seen:
+                changes.append({'id': activity.id, 'action': 'remove_duplicate_drive'}); continue
+            seen.add(journey.id)
+            start, end = driving_activity_times(journey, info)
+            activity.start, activity.end = start, end
+            activity.location = journey.origin
+            activity.origin_location, activity.destination_location = journey.origin, journey.destination
+            activity.optional = False
+            activity.fixed_time = False
+            activity.includes_transfer = False
+            activity.min_duration_minutes = None
+            activity.transfer_minutes = None
+            activity.buffer_minutes = 0
+            activity.travel_mode = 'driving'
+            activity.weather_exposure = 'transit'
+            activity.evidence_ids = list(dict.fromkeys([*activity.evidence_ids, journey.evidence_id]))
+            activity.transportation = f'{journey.origin} → {journey.destination} 自驾，约 {journey.duration_seconds / 3600:.1f} 小时；地图路线估计，不含休息与临时停留。'
+            activity.practical_tips = list(dict.fromkeys([*activity.practical_tips,
+                '出发前检查轮胎、油量、导航和证件；每连续驾驶约2小时安排休息。',
+                '核对实际起终点、限行、停车与最新路况，不按城市中心点直接出门。']))
+        else:
+            if not user_booking(activity, req):
+                activity.fixed_time = False
+                if confirmed_appointment(activity): activity.reservation = '尚未取得用户确认的预约，开放及可订时段需核实。'
+            if not protected(activity, req): activity.optional = not movable_logistics(activity) and not bool(re.search(r'办理入住|酒店入住|入住酒店', activity.title))
+        activities.append(activity)
+    for journey_id, journey in journeys.items():
+        if journey_id in seen: continue
+        start, end = driving_activity_times(journey, info)
+        direction = '去程' if journey.direction == 'outbound' else '返程'
+        activities.append(Activity(id='drive_' + journey_id, driving_journey_id=journey_id,
+            start=start, end=end, title=f'{direction}自驾 · {journey.origin} → {journey.destination}',
+            reason='依据本次真实地图驾驶路线安排，普通游览围绕往返驾驶窗口调整。', location=journey.origin,
+            origin_location=journey.origin, destination_location=journey.destination, optional=False,
+            travel_mode='driving', weather_exposure='transit', evidence_ids=[journey.evidence_id],
+            transportation=f'{journey.origin} → {journey.destination} 自驾，约 {journey.duration_seconds / 3600:.1f} 小时；地图路线估计，不含休息与临时停留。',
+            practical_tips=['出发前检查轮胎、油量、导航和证件；每连续驾驶约2小时安排休息。',
+                            '核对实际起终点、限行、停车与最新路况，不按城市中心点直接出门。']))
+        changes.append({'id': 'drive_' + journey_id, 'action': 'add_missing_driving_route'})
+    arrival, leaving = datetime.fromisoformat(info['arrival']), datetime.fromisoformat(info['leaving'])
+    windows, largest = info['windows'], max(info['windows'], key=lambda row: row['minutes'], default=None)
+    for activity in activities:
+        if activity.driving_journey_id or protected(activity, req): continue
+        old_start, old_end = activity.start, activity.end
+        if largest and (activity.start < arrival or activity.end > leaving or
+                        (activity.optional and not any(row['date'] == str(activity.start.date()) and row['minutes'] >= 180 for row in windows))):
+            start = datetime.fromisoformat(largest['start']); end = datetime.fromisoformat(largest['end'])
+            duration = min(max(30, int((activity.end - activity.start).total_seconds() / 60)), int((end - start).total_seconds() / 60))
+            activity.start, activity.end = start, start + timedelta(minutes=max(1, duration))
+        if (old_start, old_end) != (activity.start, activity.end):
+            activity.transfer_minutes = None; activity.transfer_reliability = 'unknown'; activity.transfer_predecessor_id = None
+            changes.append({'id': activity.id, 'action': 'rebase_to_driving_window',
+                            'before': [old_start.isoformat(), old_end.isoformat()], 'after': [activity.start.isoformat(), activity.end.isoformat()]})
+    result.activities = sorted(activities, key=lambda activity: activity.start)
+    result.time_skeleton['changes'] = old_info.get('changes', []) + changes
+    return result
+
+
+def driving_activity_times(journey, info=None):
+    if journey.direction == 'outbound':
+        start = datetime.fromisoformat(info['outbound_departure']) if info else None
+    else:
+        start = datetime.fromisoformat(info['leaving']) if info else None
+    if start is None: raise ValueError('DRIVING_TIME_SKELETON_MISSING')
+    return start, start + timedelta(seconds=journey.duration_seconds, minutes=driving_rest_minutes(journey))
+
+
 def protected(activity,req):
     from .quality import must_visit,destination_visit
     from .timing import confirmed_appointment
-    return bool(activity.rail_segment_id or destination_visit(activity,req) or
+    return bool(activity.rail_segment_id or activity.driving_journey_id or destination_visit(activity,req) or
                 any(name in activity.title or name in activity.location for name in must_visit(req)) or
                 user_booking(activity,req) or
                 any(activity.location and len(activity.location)>2 and activity.location in text
@@ -67,6 +187,7 @@ def normalize(plan,req):
     """Model times/mandatory labels are suggestions; verified rail is immutable."""
     from .timing import movable_logistics,STATION_ENTRY
     result=plan.model_copy(deep=True)
+    if req.transport_mode=='driving': return normalize_driving(result,req)
     info=skeleton(req,result.rail_journeys)
     if not info:
         result.time_skeleton={}
@@ -170,11 +291,27 @@ def solve_with_fallback(plan,req,routes=(),**kwargs):
     return chosen
 
 
-def bounds(activity,req,journeys):
-    pair=round_trip(journeys)
-    if not pair:return []
+def bounds(activity,req,journeys,driving_journeys=()):
+    if activity.driving_journey_id:
+        pair=driving_round_trip(driving_journeys)
+        journey=next((item for item in (pair or ()) if item.id==activity.driving_journey_id),None)
+        if journey:
+            info=driving_skeleton(req,driving_journeys)
+            start,end=driving_activity_times(journey,info)
+            return [(start,end)]
     from .timing import movable_logistics,temporal_anchor,STATION_ENTRY,STATION_TRANSFER
-    arrival,leaving=pair[0].segments[-1].arrival,pair[1].segments[0].departure
+    rail_pair=round_trip(journeys)
+    if rail_pair:
+        arrival,leaving=rail_pair[0].segments[-1].arrival,rail_pair[1].segments[0].departure
+        first_departure,last_arrival=rail_pair[0].segments[0].departure,rail_pair[1].segments[-1].arrival
+    else:
+        if req.transport_mode!='driving':return []
+        pair=driving_round_trip(driving_journeys)
+        if not pair:return []
+        info=driving_skeleton(req,driving_journeys)
+        arrival,leaving=datetime.fromisoformat(info['arrival']),datetime.fromisoformat(info['leaving'])
+        first_departure=datetime.fromisoformat(info['outbound_departure'])
+        last_arrival=datetime.fromisoformat(info['return_arrival'])
     origin_side=req.origin!=req.destination and bool(activity.city and activity.city.removesuffix('市')==req.origin.removesuffix('市')
         or activity.location.startswith(req.origin))
     checkin=bool(re.search('办理入住|酒店入住|入住酒店',activity.title))
@@ -187,9 +324,10 @@ def bounds(activity,req,journeys):
         if re.search('退房|取行李',activity.title) or STATION_TRANSFER.search(activity.title):logistic_day=leaving.date()
         if re.search('寄存行李|办理入住|酒店入住|入住酒店',activity.title):logistic_day=arrival.date()
         if STATION_ENTRY.search(activity.title) or STATION_TRANSFER.search(activity.title):
-            departures=[s.departure for j in pair for s in j.segments
-                        if activity.location.removesuffix('站')==s.from_station.removesuffix('站')]
-            if departures:logistic_day=min(departures,key=lambda d:abs((d-activity.start).total_seconds())).date()
+            if rail_pair:
+                departures=[s.departure for j in rail_pair for s in j.segments
+                            if activity.location.removesuffix('站')==s.from_station.removesuffix('站')]
+                if departures:logistic_day=min(departures,key=lambda d:abs((d-activity.start).total_seconds())).date()
     result=[]
     for i in range((req.returning-req.departure).days+1):
         day=req.departure+timedelta(days=i)
@@ -197,8 +335,7 @@ def bounds(activity,req,journeys):
         start=datetime.combine(day,time(left),TZ)
         end=datetime.combine(day+timedelta(days=1),time.min,TZ) if right==24 else datetime.combine(day,time(right),TZ)
         if origin_side:
-            first=pair[0].segments[0].departure;last=pair[1].segments[-1].arrival
-            for a,b in [(start,min(end,first)),(max(start,last),end)]:
+            for a,b in [(start,min(end,first_departure)),(max(start,last_arrival),end)]:
                 if b>a:result.append((a,b))
         else:
             start=max(start,arrival);end=min(end,leaving)

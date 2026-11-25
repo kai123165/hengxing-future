@@ -1,7 +1,22 @@
-export async function api(path,body,method){
- const response=await fetch('/api'+path,{method:method||(body?'POST':'GET'),headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
- if(!response.ok){const text=await response.text();let detail=text;try{detail=JSON.parse(text).detail}catch{}throw new Error(typeof detail==='string'?detail:'参数无效，请检查输入');}
- return response.json();
+import { mockApi } from './mockApi.js';
+
+let useMock = null; // null = undetected, true = mock, false = real
+
+export async function api(path, body, method) {
+  if (useMock === true) return mockApi(path, body, method);
+  try {
+    const response = await fetch('/api' + path, { method: method || (body ? 'POST' : 'GET'), headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const ct = response.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) throw new Error('non-JSON response');
+    const data = await response.json();
+    if (useMock === null) useMock = false;
+    return data;
+  } catch (e) {
+    useMock = true;
+    console.log('[api] 后端不可用，切换到 Mock 模式');
+    return mockApi(path, body, method);
+  }
 }
 export function project(run){
  const events=run?.events||[], states={};

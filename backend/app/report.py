@@ -1,5 +1,6 @@
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+import math
 import re
 
 def cell(value):return str(value or '待确认').replace('|','／').replace('\n','；')
@@ -11,6 +12,224 @@ def para_blocks(blocks):
     for b in blocks:
         lines.extend(['### '+b.title,b.recommendation,'**取舍与适合人群：** '+b.tradeoffs,'**费用与预订：** '+b.price_note])
     return lines
+
+SIMPLE_LOGISTICS=re.compile(r'铁路|高铁|列车|车次|进站|候车|接驳|退房|取行李|寄存|入住|车站|往返|自驾|驾驶|驾车|高速|服务区|停车|加油|取车|还车|\b[GDZTKC]\d{2,}')
+SIMPLE_MEAL=re.compile(r'早餐|午餐|晚餐|用餐|吃饭|就餐|餐厅|餐饮|咖啡|小吃|下午茶')
+
+
+def _without_clock(value):
+    return re.sub(r'(?<!\d)(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?','',str(value or '')).strip(' ，。；;：:')
+
+
+def _simple_activity_label(activity,meal=None):
+    title=_without_clock(activity.title)
+    title=re.sub(r'^(?:早餐|午餐|晚餐|用餐)\s*[：:]?\s*','',title).strip(' ：:')
+    location=_without_clock(activity.location)
+    if meal and re.fullmatch(r'(?:顺路|就近)?(?:用餐|吃饭|就餐|用餐与休息)(?:与休息)?',title):
+        return '在'+(location or '当日活动区域')+'就近用餐'
+    if location and location not in title and not SIMPLE_LOGISTICS.search(location):
+        return f'{title}（{location}）'
+    return title or '自由活动'
+
+
+def _simple_slots(activities):
+    from .journey_time import meal_kind
+    slots=defaultdict(list)
+    for activity in sorted(activities,key=lambda item:item.start):
+        if activity.rail_segment_id or activity.driving_journey_id or SIMPLE_LOGISTICS.search(activity.title+' '+activity.location):
+            continue
+        meal=meal_kind(activity)
+        if not meal and SIMPLE_MEAL.search(activity.title):
+            meal='breakfast' if activity.start.hour<11 else 'lunch' if activity.start.hour<16 else 'dinner'
+        if meal:
+            slots[meal].append(_simple_activity_label(activity,meal))
+        else:
+            slot='morning' if activity.start.hour<12 else 'evening' if activity.start.hour>=17 else 'afternoon'
+            slots[slot].append(_simple_activity_label(activity))
+    return {key:list(dict.fromkeys(values)) for key,values in slots.items()}
+
+
+def _number(value):
+    try:return f'{float(value):g}'
+    except (TypeError,ValueError):return ''
+
+
+def _weather_by_day(evidence,req):
+    from .weather_risk import city_key,forecast_rows
+    rows={}
+    for row in forecast_rows([e.model_dump(mode='json') if hasattr(e,'model_dump') else e for e in evidence]):
+        if city_key(row.get('city'))!=city_key(req.weather_area) or not str(req.departure)<=row['date']<=str(req.returning):
+            continue
+        rows[row['date']]=row
+    return rows
+
+
+def _weather_text(row):
+    if not row:return '天气待确认，出发前请再次查看最新预报。'
+    day=_without_clock(row.get('dayweather')) or '待确认'
+    night=_without_clock(row.get('nightweather')) or '待确认'
+    low,high=_number(row.get('nighttemp')),_number(row.get('daytemp'))
+    temperature=f'{low}～{high}℃' if low and high else '温度待确认'
+    return f'白天{day}，夜间{night}；{temperature}。'
+
+
+def _clothing_text(row):
+    if not row:return '建议分层穿衣，备一件薄外套和雨具。'
+    low,high=_number(row.get('nighttemp')),_number(row.get('daytemp'))
+    minimum=float(low) if low else None
+    maximum=float(high) if high else None
+    if minimum is not None and minimum<5:clothes='厚羽绒服、保暖内层和防滑鞋'
+    elif minimum is not None and minimum<12:clothes='毛衣或抓绒、厚外套和长裤'
+    elif minimum is not None and minimum<18:clothes='长袖、薄羽绒或防风外套'
+    elif minimum is not None and minimum<24:clothes='长袖和薄外套，便于随时增减'
+    else:clothes='轻薄透气的夏装'
+    conditions=str(row.get('dayweather',''))+str(row.get('nightweather',''))
+    advice=[clothes]
+    if re.search(r'雨|雪|冻',conditions):advice.append('带折叠伞或雨衣')
+    if any(int(n)>=5 for n in re.findall(r'\d+',str(row.get('daypower',''))+' '+str(row.get('nightpower','')))):
+        advice.append('外出加防风外套')
+    if re.search(r'晴|云',conditions) and (maximum is None or maximum>=25):advice.append('准备防晒用品')
+    if maximum is not None and maximum>=32:advice.append('注意补水')
+    return '；'.join(advice)+'。'
+
+
+def _weather_warning(report,day):
+    risks=[r for r in report.get('weather',{}).get('risks',[]) if r.get('date')==str(day)]
+    alerts=[a for a in report.get('weather',{}).get('alerts',[]) if a.get('date')==str(day)]
+    hazards=list(dict.fromkeys(hazard for item in [*risks,*alerts] for hazard in item.get('hazards',[])))
+    if not hazards:return ''
+    level='high' if any(item.get('level')=='high' for item in [*risks,*alerts]) else 'caution'
+    return '> **天气提醒：** 预计'+'、'.join(hazards)+('，优先室内活动并关注最新预警。' if level=='high' else '，外出注意防护，可准备室内备选。')
+
+
+def _simple_default(slot,dining_guide):
+    if slot in ('lunch','dinner'):
+        titles=[_without_clock(block.title) for block in dining_guide if _without_clock(block.title)]
+        if titles:return titles[0 if slot=='lunch' or len(titles)==1 else 1]+'，餐厅出发前再确认'
+        return '在当日活动区域就近用餐，餐厅出发前再确认'
+    return '抵达后就近休息，视当天状态轻松活动' if slot=='morning' else '自由活动，就近休息'
+
+
+def _map_point(activity):
+    if not activity.place_reference:return None
+    try:
+        lon,lat=(float(value) for value in activity.place_reference.point.split(','))
+    except (AttributeError,TypeError,ValueError):return None
+    if not math.isfinite(lon) or not math.isfinite(lat) or not -180<=lon<=180 or not -90<=lat<=90:return None
+    return [lon,lat]
+
+
+def _map_activity(activity,driving=None):
+    from .journey_time import meal_kind
+    meal=meal_kind(activity)
+    text=activity.title+' '+activity.location
+    if meal:kind,label=meal,{'breakfast':'早餐','lunch':'午餐','dinner':'晚餐'}[meal]
+    elif activity.rail_segment_id or activity.driving_journey_id or SIMPLE_LOGISTICS.search(text):kind,label='transit','交通 / 接驳'
+    elif re.search(r'酒店|住宿|入住|退房',text):kind,label='lodging','住宿'
+    elif activity.weather_exposure=='indoor':kind,label='indoor','室内活动'
+    elif activity.weather_exposure=='outdoor':kind,label='outdoor','户外活动'
+    else:kind,label='activity','行程安排'
+    reference=activity.place_reference
+    candidates=[driving.origin if driving else '',reference.name if reference else '',activity.location,_without_clock(activity.title)]
+    name=next((_without_clock(value) for value in candidates if _without_clock(value)),'未命名地点')
+    if driving:name=driving.origin+' → '+driving.destination
+    tips=[*activity.practical_tips,*activity.weather_precautions]
+    point=_map_point(activity)
+    if driving:
+        try:point=[float(v) for v in driving.destination_point.split(',')]
+        except (AttributeError,TypeError,ValueError):pass
+    note=_without_clock(tips[0]) if tips else ''
+    if driving:note=f'地图约 {driving.distance_meters/1000:.1f} 公里，驾驶约 {math.ceil(driving.duration_seconds/60)} 分钟；不含休息和临时停留。'
+    return dict(id=activity.id,name=name,title=_without_clock(activity.title),kind=kind,kind_label=label,
+        start=activity.start.isoformat(),end=activity.end.isoformat(),time=activity.time_label or activity.start.strftime('%H:%M'),
+        point=point,city=(reference.city if reference else activity.city) or (driving.origin if driving else ''),travel_mode=activity.travel_mode,
+        transfer_minutes=activity.transfer_minutes,optional=activity.optional,destination_name=driving.destination if driving else None,note=note)
+
+
+def _map_weather(report,row,day):
+    risks=[item for item in report.get('weather',{}).get('risks',[]) if item.get('date')==str(day)]
+    alerts=[item for item in report.get('weather',{}).get('alerts',[]) if item.get('date')==str(day)]
+    hazards=list(dict.fromkeys(hazard for item in [*risks,*alerts] for hazard in item.get('hazards',[])))
+    level='high' if any(item.get('level')=='high' for item in [*risks,*alerts]) else 'caution' if hazards else 'normal'
+    return dict(available=bool(row),summary=_weather_text(row),clothing=_clothing_text(row),level=level,
+        warning=('预计'+'、'.join(hazards)+('，优先室内活动并关注最新预警。' if level=='high' else '，外出注意防护，可准备室内备选。')) if hazards else '',
+        queried_at=row.get('queried_at') if row else None)
+
+
+def _daily_driving(plan,day):
+    activities=[a for a in plan.activities if a.start.date()<=day<=a.end.date()]
+    journeys=[j for j in plan.driving_journeys if j.recommended and any(
+        a.driving_journey_id==j.id for a in activities)]
+    local=[a for a in activities if not a.driving_journey_id and a.travel_mode=='driving' and not a.rail_segment_id]
+    minutes=sum(math.ceil(j.duration_seconds/60) for j in journeys)+sum(a.transfer_minutes or 0 for a in local)
+    return dict(distance_meters=sum(j.distance_meters for j in journeys),
+        minutes=minutes,distance_complete=not local,time_complete=all(a.transfer_minutes is not None for a in local))
+
+
+def build_map_data(plan,report,evidence):
+    report=report or {}
+    req=plan.requirements
+    days=(req.returning-req.departure).days+1
+    by_day=defaultdict(list)
+    driving_by_id={journey.id:journey for journey in plan.driving_journeys}
+    for activity in sorted(plan.activities,key=lambda item:(item.start,item.id)):
+        by_day[activity.start.date()].append(_map_activity(activity,driving_by_id.get(activity.driving_journey_id)))
+    guides={guide.date:guide for guide in plan.daily_guides}
+    forecasts=_weather_by_day(evidence,req)
+    rows=[];points=[]
+    for index in range(days):
+        day=req.departure+timedelta(days=index)
+        guide=guides.get(day)
+        theme=_without_clock(guide.theme if guide else '当日行程') or '当日行程'
+        if SIMPLE_LOGISTICS.search(theme) or re.search(r'\b[GDZTKC]\d+',theme):theme='当日行程'
+        stops=by_day[day]
+        points.extend(stop['point'] for stop in stops if stop['point'])
+        row=dict(index=index+1,date=str(day),theme=theme,stops=stops,weather=_map_weather(report,forecasts.get(str(day)),day))
+        if req.transport_mode=='driving':row['driving']=_daily_driving(plan,day)
+        rows.append(row)
+    bounds=None
+    if points:
+        longitudes=[point[0] for point in points];latitudes=[point[1] for point in points]
+        bounds=dict(min_lon=min(longitudes),max_lon=max(longitudes),min_lat=min(latitudes),max_lat=max(latitudes))
+    return dict(version=1,title=f'{req.origin} → {req.destination}',destination=req.destination,
+        transport_mode=req.transport_mode,departure=str(req.departure),returning=str(req.returning),days=rows,bounds=bounds,partial=bool(plan.time_skeleton.get('partial')),
+        disclaimer='按活动坐标显示相对位置；虚线仅表示当天行程顺序，不是实际道路或导航路线。')
+
+
+def render_simple(plan,report,evidence,*,enforce_quality=True):
+    from .quality import reconcile
+    report=report or {}
+    if enforce_quality:plan,_=reconcile(plan,evidence)
+    req=plan.requirements
+    days=(req.returning-req.departure).days+1
+    by_day=defaultdict(list)
+    for activity in plan.activities:
+        by_day[activity.start.date()].append(activity)
+    guides={guide.date:guide for guide in plan.daily_guides}
+    forecasts=_weather_by_day(evidence,req)
+    lines=[f'# {req.origin} → {req.destination} · {days}天简化版路书',
+           f'{req.departure} — {req.returning} · 每天去哪、吃什么、怎么穿，一眼看懂。']
+    if plan.time_skeleton.get('partial'):
+        lines.append('> **部分安排待落实**\n> 接驳尚未全部确认，以下只展示目前已安排的方向和活动。')
+    labels=[('breakfast','早餐'),('morning','上午'),('lunch','午餐'),('afternoon','下午'),('dinner','晚餐'),('evening','晚间')]
+    for index in range(days):
+        day=req.departure+timedelta(days=index)
+        guide=guides.get(day)
+        theme=_without_clock(guide.theme if guide else '当日行程') or '当日行程'
+        if SIMPLE_LOGISTICS.search(theme) or re.search(r'\b[GDZTKC]\d+',theme):theme='当日行程'
+        row=forecasts.get(str(day))
+        slots=_simple_slots(by_day[day])
+        day_lines=[f'## 第 {index+1} 天 · {day}｜{theme}','',f'**天气：** {_weather_text(row)}',f'**穿衣：** {_clothing_text(row)}']
+        if warning:=_weather_warning(report,day):day_lines.extend(['',warning])
+        day_lines.append('')
+        for slot,label in labels:
+            if slot in ('breakfast','evening') and not slots.get(slot):continue
+            values=slots.get(slot) or [_simple_default(slot,plan.dining_guide)]
+            day_lines.append(f'- **{label}：** '+'；'.join(values))
+        lines.append('\n'.join(day_lines))
+    lines.extend(['---','天气来自本次已查询的目的地预报；预报可能变化，出发前请再次更新。更详细的出行信息请切换到完整版查看。'])
+    return '\n\n'.join(lines)
+
 
 def rail_sections(plan):
     lines=[]
@@ -45,12 +264,16 @@ def rail_sections(plan):
 def render_pending_routes(plan, report):
     """Keep confirmed inputs and source facts when a complete schedule cannot be checked."""
     req=plan.requirements
+    from .driving import driving_sections
+    transport_title='已查往返自驾路线' if req.transport_mode=='driving' else '已查车次'
+    transport_note='以下保留本次驾驶路线和费用记录。当天游览顺序和起止时刻需要在接驳核实后再排。' if req.transport_mode=='driving' else '以下保留本次车次和费用记录。当天游览顺序和起止时刻需要在接驳核实后再排。'
     lines=[f'# {req.origin} ↔ {req.destination} · 接驳待核实草案',
            f'{req.departure} — {req.returning} · {req.people} 人 · {req.rooms} 间房 · 预算 ¥{req.budget_cents/100:,.2f}',
-           '> **仍需确认接驳**\n> 以下保留本次车次和费用记录。当天游览顺序和起止时刻需要在接驳核实后再排。',
+           '> **仍需确认接驳**\n> '+transport_note,
            '## 待核实路段',
            *bullets([issue['detail'] for issue in report['issues'] if issue['code']=='SCHEDULE_DATA_MISSING']),
-           '## 已查车次',*rail_sections(plan),
+           '## '+transport_title,
+           *(driving_sections(plan) if req.transport_mode=='driving' else rail_sections(plan)),
            '## 已核对的费用与待核实项',
            *table(['项目','全员小计','来源'],[[c.label,'待核实' if c.unit_cents is None else f'¥{c.unit_cents*c.quantity/100:,.2f}',
                 {'real':'查询报价','estimate':'有依据的估算上限','unknown':'待核实'}.get(c.reliability,'待核实')] for c in plan.costs]),
@@ -79,14 +302,14 @@ def render(plan,report,evidence,*,enforce_quality=True):
         over=max(0,-report['remaining_cents'])/100
         lines.insert(2,f'> **预算提醒**\n> 当前已列费用 ¥{report["total_cents"]/100:,.2f}，原预算 ¥{r.budget_cents/100:,.2f}，预计超出 **¥{over:,.2f}**。')
     if plan.time_skeleton:
-        lines.insert(2,f'**实际可在目的地停留：** {datetime.fromisoformat(plan.time_skeleton["arrival"]):%m-%d %H:%M} 至 {datetime.fromisoformat(plan.time_skeleton["leaving"]):%m-%d %H:%M}；酒店按实际 {nights} 晚核算，列车过夜不重复计入酒店。')
+        lines.insert(2,f'**实际可在目的地停留：** {datetime.fromisoformat(plan.time_skeleton["arrival"]):%m-%d %H:%M} 至 {datetime.fromisoformat(plan.time_skeleton["leaving"]):%m-%d %H:%M}；酒店按实际 {nights} 晚核算，'+('往返驾驶时长已扣除并在窗口外预留途中休息。' if r.transport_mode=='driving' else '列车过夜不重复计入酒店。'))
     if plan.time_skeleton.get('partial'):
         lines[0]+=' · 基础草案'
         lines.insert(2,'> **部分安排待落实**\n> 下列时间表仅列已完成排程的部分；酒店接驳和部分活动尚未落实，不能将此草案视为全程已确认。')
     rows=[]
     for i,d in enumerate(dates):
         g=guides.get(d);aa=by_day[d]
-        rows.append([f'Day {i+1} · {d}',g.theme if g else '当日行程',' → '.join(a.title for a in aa),'；'.join(g.practical_tips[:2]) if g else '车次、开放及预约需复查','；'.join(g.cutbacks[:2]) if g else '疲劳或晚到时减少最后一个非必要点位'])
+        rows.append([f'Day {i+1} · {d}',g.theme if g else '当日行程',' → '.join(a.title for a in aa),'；'.join(g.practical_tips[:2]) if g else ('核对停车、休息与行李' if r.transport_mode=='driving' else '车次、开放及预约需复查'),'；'.join(g.cutbacks[:2]) if g else '疲劳或晚到时减少最后一个非必要点位'])
     lines+=table(['日期','主区域 / 主题','核心安排','预订与现场提醒','可删减'],rows)
     lines+=['## 二、天气策略与穿衣准备',plan.weather_strategy]
     weather=report.get('weather',{})
@@ -107,6 +330,12 @@ def render(plan,report,evidence,*,enforce_quality=True):
     for i,d in enumerate(dates):
         g=guides.get(d);aa=by_day[d]
         lines+=[f'## Day {i+1} · {d}｜'+(g.theme if g else '当日安排'),'> **今日主线**\n> '+(g.overview if g else f'以当日已安排的 {len(aa)} 个时间段为主，不增加未核实的赶场项目；先落实交通，保留用餐和休息。')]
+        if r.transport_mode=='driving':
+            driving=_daily_driving(plan,d)
+            hours,minutes=divmod(driving['minutes'],60)
+            mileage=f'已知驾驶里程约 {driving["distance_meters"]/1000:.1f} 公里' if driving['distance_meters'] else '暂无已核实的城际里程'
+            caveat='；市内里程需按实际接驳路线核实' if not driving['distance_complete'] else ''
+            lines.append(f'**当日自驾：** 约 {hours} 小时 {minutes} 分钟；{mileage}{caveat}。实际路况、停车和临时停留另计。')
         rows=[]
         for a in aa:
             transit=a.transportation or ('接驳耗时待确认，请按地图实查后调整' if a.transfer_minutes is None else f'接驳 {a.transfer_minutes} 分钟，另留 {a.buffer_minutes} 分钟缓冲')
@@ -136,12 +365,19 @@ def render(plan,report,evidence,*,enforce_quality=True):
                     row['rating'] or '未返回'] for row in references[:6]]),
                 '以上为高德地点详情；参考起价、消费参考与所选日期的可订房价分别核对，未返回价格的酒店不填固定估价。']
     lines+=['### 住宿与用餐的补充说明',*bullets(plan.lodging_food)]
-    lines+=['## 四、往返铁路与市内交通']
-    lines+=rail_sections(plan)
-    lines+=['### 车站接驳与市内安排']
-    if plan.transport_legs:lines+=table(['路段','路线与方式','时间安排','费用说明','接驳 / 换乘注意'],[[t.label,t.route+'；'+t.mode,t.timing,t.fare_note,t.transfer_note] for t in plan.transport_legs])
-    else:lines+=table(['环节','安排与核对','可靠度'],[[f'交通安排 {i+1}',t,'以目标日期实际查询与预订结果为准'] for i,t in enumerate(plan.transport)])
-    lines+=[*bullets(plan.transport),'### 订票与接驳核对','- 往返分别核对出发站、到达站、日期、经停与换乘，不把站名相近当作同一车站。','- 查询不到直达或余票时，不据此编造可乘坐车次；可补查中转和同城其他车站，确认全段衔接后再订。','- 市区出发去车站前，按实际路况反推接驳、取行李、安检与候车时间；余量不足时先删除非必要游览。']
+    if r.transport_mode=='driving':
+        from .driving import driving_sections
+        lines+=['## 四、往返自驾与当地出行',*driving_sections(plan),'### 每日动线与停车接驳']
+        if plan.transport_legs:lines+=table(['路段','路线与方式','时间安排','费用说明','接驳 / 换乘注意'],[[t.label,t.route+'；'+t.mode,t.timing,t.fare_note,t.transfer_note] for t in plan.transport_legs])
+        else:lines+=table(['环节','安排与核对','可靠度'],[[f'交通安排 {i+1}',t,'以实际路线、停车及最新路况为准'] for i,t in enumerate(plan.transport)])
+        lines+=[*bullets(plan.transport),'### 车辆与驾驶核对','- 出发前检查轮胎、油量、灯光、雨刮、导航、证件和随车工具，按车辆要求安排保养。','- 每连续驾驶约2小时休息一次；不在疲劳、暴雨或能见度不足时强行赶路。','- 提前核对酒店和景区停车条件、实际出入口、限行规则；返程日预留退房、取行李、加油和缓冲。','- 油费、停车费及临时费用没有报价时不按零计算，过路费只采用地图明确返回的金额。']
+    else:
+        lines+=['## 四、往返铁路与市内交通']
+        lines+=rail_sections(plan)
+        lines+=['### 车站接驳与市内安排']
+        if plan.transport_legs:lines+=table(['路段','路线与方式','时间安排','费用说明','接驳 / 换乘注意'],[[t.label,t.route+'；'+t.mode,t.timing,t.fare_note,t.transfer_note] for t in plan.transport_legs])
+        else:lines+=table(['环节','安排与核对','可靠度'],[[f'交通安排 {i+1}',t,'以目标日期实际查询与预订结果为准'] for i,t in enumerate(plan.transport)])
+        lines+=[*bullets(plan.transport),'### 订票与接驳核对','- 往返分别核对出发站、到达站、日期、经停与换乘，不把站名相近当作同一车站。','- 查询不到直达或余票时，不据此编造可乘坐车次；可补查中转和同城其他车站，确认全段衔接后再订。','- 市区出发去车站前，按实际路况反推接驳、取行李、安检与候车时间；余量不足时先删除非必要游览。']
     lines+=['## 五、怎么吃：顺路用餐与消费取舍']
     lines+=para_blocks(plan.dining_guide)
     lines+=['- 点餐前确认菜单与总价，时价菜先问价；饮食禁忌优先于推荐口味。','- 用餐应就近衔接活动区域，避免为了某家店额外跨区赶路；营业、排队和人均消费需出发前复查。']
@@ -188,6 +424,7 @@ def render(plan,report,evidence,*,enforce_quality=True):
     lines+=['## 七、预订时间线与出发前复查']
     timeline=plan.booking_timeline
     if timeline:lines+=table(['什么时候','要做什么','为什么'],[[b.when,b.action,b.reason] for b in timeline])
+    elif r.transport_mode=='driving':lines+=table(['时间','复查事项','原因'],[[str(r.departure-timedelta(days=7))+' 起（如已临近则立即）','核对车辆状态、住宿停车和需预约项目','提前处理保养、房态和退改条款'],[str(r.departure-timedelta(days=2)),'复查天气、路线、限行与开放情况','必要时减少驾驶或户外安排'],[str(r.departure),'证件、行李、车辆检查与返程路线确认','预留加油、休息和停车时间']])
     else:lines+=table(['时间','复查事项','原因'],[[str(r.departure-timedelta(days=7))+' 起（如已临近则立即）','核对铁路预售范围、住宿和需预约项目','以各官方渠道实际开放预订时间为准'],[str(r.departure-timedelta(days=2)),'复查天气、交通衔接与开放情况','必要时删减户外安排'],[str(r.departure),'证件、行李、订单与返程确认','把候车和接驳缓冲留足']])
     lines+=['### 出发前清单',*['- [ ] '+v for v in plan.checklist],'## 八、现场提醒与信息来源',*bullets(plan.trip_tips),'### 仍需核实的项目',*bullets(plan.unknowns)]
     lines+=['### 查询来源与可靠度']

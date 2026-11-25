@@ -18,7 +18,7 @@ def movable_logistics(activity):
 
 
 def temporal_anchor(activity):
-    return bool(activity.rail_segment_id or confirmed_appointment(activity) or activity.fixed_time and not movable_logistics(activity))
+    return bool(activity.rail_segment_id or activity.driving_journey_id or confirmed_appointment(activity) or activity.fixed_time and not movable_logistics(activity))
 
 
 def station_key(name):

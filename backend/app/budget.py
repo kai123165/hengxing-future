@@ -138,8 +138,12 @@ def prepare_budget(req: Requirements, evidence):
     from .journey_time import lodging_nights
     nights=lodging_nights(req,evidence_rail(evidence)[0])
     quotes = extract_quotes(req, evidence)
-    rail = rail_rows(req, evidence)
-    required = list(rail)
+    if req.transport_mode=='driving':
+        from .driving import driving_costs
+        transport = driving_costs(req,evidence)
+    else:
+        transport = rail_rows(req, evidence)
+    required = list(transport)
     for category, (label, basis) in NECESSARY.items():
         candidates = [q for q in quotes if q['category'] == category]
         quote = candidates[0] if candidates else None

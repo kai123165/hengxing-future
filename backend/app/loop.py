@@ -16,7 +16,9 @@ def source_plan(store,run):
         if record['session_id']!=run['session_id'] or record['run_id']!=context.get('source_run_id'):return None
         old=store.get('runs',record['run_id'])
         ignore={'budget_cents','version','source_message_ids','confirmed'}
-        if {k:v for k,v in old['requirements'].items() if k not in ignore}!={k:v for k,v in run['requirements'].items() if k not in ignore}:return None
+        old_req={**old['requirements'],'transport_mode':old['requirements'].get('transport_mode','rail')}
+        new_req={**run['requirements'],'transport_mode':run['requirements'].get('transport_mode','rail')}
+        if {k:v for k,v in old_req.items() if k not in ignore}!={k:v for k,v in new_req.items() if k not in ignore}:return None
         return record
     except KeyError:return None
 
@@ -49,6 +51,9 @@ def reuse_queries(store,run,tasks,emit):
         if value:
             value=copy.deepcopy(value);original=value['id'];value['id']=uid();value['run_id']=run['id']
             value['reused_from']={'run_id':old['id'],'evidence_id':original,'queried_at':value['queried_at']}
+            if 'driving' in value['values']:
+                for journey in value['values']['driving'].get('journeys',[]):
+                    journey['id']=value['id']+'-'+journey['direction'];journey['evidence_id']=value['id']
             if 'railway' in value['values']:
                 for journey in value['values']['railway'].get('journeys',[]):journey['evidence_id']=value['id']
             reused.append(value)
@@ -60,7 +65,34 @@ def reuse_queries(store,run,tasks,emit):
 
 def continue_plan(record,req,evidence):
     if not record:return None
-    if record.get('status')=='budget_blocked' or not record['plan'].get('activities'):return None
+    if record.get('status') in ('budget_blocked','driving_confirmation') or not record['plan'].get('activities'):return None
+    old_mode=record['plan'].get('requirements',{}).get('transport_mode','rail')
+    if old_mode!=req.transport_mode:return None
+    data=copy.deepcopy(record['plan'])
+    evidence=[item if isinstance(item,dict) else item.model_dump(mode='json') for item in evidence]
+    if req.transport_mode=='driving':
+        from .driving import evidence_driving,driving_costs
+        journeys,notes=evidence_driving(evidence)
+        old={j['id']:j for j in data.get('driving_journeys',[])}
+        def key(j):return tuple(str(j.get(k)) for k in ('direction','origin','destination','origin_point','destination_point','distance_meters','duration_seconds','tolls_cents'))
+        fresh={key(j.model_dump(mode='json')):j.id for j in journeys}
+        old_selected={key(j) for j in data.get('driving_journeys',[]) if j['recommended']}
+        new_selected={key(j.model_dump(mode='json')) for j in journeys if j.recommended}
+        if old_selected!=new_selected:return None
+        for a in data['activities']:
+            if a.get('driving_journey_id'):
+                journey=old.get(a['driving_journey_id'])
+                if not journey or key(journey) not in fresh:return None
+                a['driving_journey_id']=fresh[key(journey)]
+        data.update(requirements=req.model_dump(mode='json'),requirement_version=req.version,
+            rail_journeys=[],rail_query_notes=[],driving_journeys=[j.model_dump(mode='json') for j in journeys],driving_query_notes=notes)
+        available={e['id'] for e in evidence};aliases={e['reused_from']['evidence_id']:e['id'] for e in evidence if e.get('reused_from')}
+        for item in [*data['activities'],*data['costs']]:
+            old_refs=item.get('evidence_ids',[])
+            item['evidence_ids']=list(dict.fromkeys(aliases.get(ref,ref) for ref in old_refs if aliases.get(ref,ref) in available))
+        data['costs']=[c for c in data['costs'] if c['id'] not in ('driving_tolls','driving_fuel_parking')]
+        data['costs'].extend(c.model_dump(mode='json') for c in driving_costs(req,evidence))
+        return data
     from .railway import evidence_rail,recommended_rail_cost
     journeys,notes=evidence_rail(evidence)
     data=copy.deepcopy(record['plan']);old={s['id']:s for j in data.get('rail_journeys',[]) for s in j['segments']}

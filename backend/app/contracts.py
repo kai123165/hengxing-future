@@ -23,6 +23,7 @@ class Requirements(BaseModel):
     origin: str = Field(min_length=1)
     destination: str = Field(min_length=1)
     destination_location: DestinationLocation | None = None
+    transport_mode: Literal['rail','driving'] = 'rail'
     departure: date
     returning: date
     people: int = Field(ge=1, le=10)
@@ -114,6 +115,7 @@ class Activity(BaseModel):
     reservation: str = ''
     practical_tips: list[str] = []
     rail_segment_id: str | None = None
+    driving_journey_id: str | None = None
     fixed_time: bool = False
     time_label: str = ''
     includes_transfer: bool = False
@@ -193,6 +195,23 @@ class RailJourney(BaseModel):
     transfer_note: str = ''
     availability_note: str = ''
 
+class DrivingJourney(BaseModel):
+    id: str
+    direction: Literal['outbound','return']
+    origin: str
+    destination: str
+    origin_point: str
+    destination_point: str
+    distance_meters: int = Field(ge=0)
+    duration_seconds: int = Field(gt=0)
+    tolls_cents: int | None = Field(default=None, ge=0)
+    toll_distance_meters: int | None = Field(default=None, ge=0)
+    polyline: str = ''
+    queried_at: str
+    evidence_id: str
+    recommended: bool = True
+    note: str = ''
+
 class Plan(BaseModel):
     schedule_mode: Literal['detailed','flexible'] = 'detailed'
     version: int = Field(ge=1)
@@ -218,6 +237,8 @@ class Plan(BaseModel):
     trip_tips: list[str] = []
     rail_journeys: list[RailJourney] = []
     rail_query_notes: list[str] = []
+    driving_journeys: list[DrivingJourney] = []
+    driving_query_notes: list[str] = []
     deferred_activities: list[Activity] = []
     computation: dict = {}
     budget_preflight: dict = {}
@@ -285,6 +306,7 @@ class TrainQueryDraft(BaseModel):
 class RequirementsDraft(BaseModel):
     origin: str | None = None
     destination: str | None = None
+    transport_mode: Literal['rail','driving'] | None = None
     departure: CalendarDate | None = None
     returning: CalendarDate | None = None
     people: int | None = Field(default=None, ge=1, le=10)
@@ -306,7 +328,7 @@ class RouteDecision(BaseModel):
     reply: str = ''
     planning_action: Literal['none','start','update','resume'] = 'none'
     planning_evidence: str = ''
-    recall_fields: list[Literal['origin','destination','departure','returning','people','rooms','budget_cents','preferences','hard_constraints']] = []
+    recall_fields: list[Literal['origin','destination','transport_mode','departure','returning','people','rooms','budget_cents','preferences','hard_constraints']] = []
     query: ServiceQuery | WeatherQuery | None = None
     query_clarification: str = ''
     query_form: TrainQueryDraft | None = None

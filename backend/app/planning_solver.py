@@ -50,9 +50,10 @@ def schedule_digest(plan):
     fields = ('id', 'title', 'reservation', 'start', 'end', 'location', 'city', 'travel_mode', 'transfer_minutes',
               'buffer_minutes', 'includes_transfer', 'transfer_before_start',
               'transfer_predecessor_id', 'origin_location', 'destination_location',
-              'rail_segment_id', 'fixed_time', 'optional', 'min_duration_minutes', 'visit_windows', 'place_reference')
+              'rail_segment_id', 'driving_journey_id', 'fixed_time', 'optional', 'min_duration_minutes', 'visit_windows', 'place_reference')
     data = plan.model_dump(mode='json')
     payload = dict(requirements=data['requirements'], rail_journeys=data['rail_journeys'],
+                   driving_journeys=data['driving_journeys'],
                    activities=[{key:row[key] for key in fields} for row in data['activities']],
                    costs=data['costs'])
     if plan.time_skeleton:payload['time_skeleton']=data['time_skeleton']
@@ -72,7 +73,7 @@ def observed_arcs(plan):
             and (after.transfer_reliability!='real' or not after.evidence_ids)):
             continue
         if (after.transfer_minutes==0 and before.location and after.location
-            and before.location!=after.location and not before.rail_segment_id):
+            and before.location!=after.location and not (before.rail_segment_id or before.driving_journey_id)):
             continue
         if after.transfer_minutes is not None:
             arcs[before.id, after.id] = TravelArc(before.id, after.id, after.transfer_minutes,
@@ -171,7 +172,7 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
     for a in ordered:
         day = min(req.returning, max(req.departure, a.start.astimezone(TZ).date()))
         days.setdefault(day, []).append(a)
-    if original.time_skeleton:
+    if original.time_skeleton and req.transport_mode!='driving':
         # A night train is one interval, not disconnected calendar-day graphs.
         days={req.departure:ordered}
     missing = []
@@ -228,7 +229,7 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
                 left,right = (0,1440) if movable_logistics(a) else (7*60,22*60)
                 if original.time_skeleton:
                     choices=[]
-                    for n,(opens,closes) in enumerate(bounds(a,req,original.rail_journeys)):
+                    for n,(opens,closes) in enumerate(bounds(a,req,original.rail_journeys,original.driving_journeys)):
                         choice=model.new_bool_var(f'stay_window_{index}_{n}')
                         model.add(starts[key]>=minute(opens)).only_enforce_if(choice)
                         model.add(ends[key]<=minute(closes)).only_enforce_if(choice)
@@ -463,9 +464,18 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
                 transport.append(TransportLeg(label=leg.train_code,route=leg.from_station+' → '+leg.to_station,mode='铁路',
                     timing=f'{a.start:%m-%d %H:%M}—{a.end:%m-%d %H:%M}',fare_note=a.cost_notes or '费用见铁路及预算明细',
                     transfer_note='保留查询车次时刻',evidence_ids=a.evidence_ids))
+            elif a.driving_journey_id:
+                journey=next((j for j in result.driving_journeys if j.id==a.driving_journey_id),None)
+                if journey:
+                    transport.append(TransportLeg(label='去程自驾' if journey.direction=='outbound' else '返程自驾',
+                        route=journey.origin+' → '+journey.destination,mode='自驾',
+                        timing=f'{a.start:%m-%d %H:%M}—{a.end:%m-%d %H:%M}',
+                        fare_note=f'地图约 {journey.distance_meters/1000:.1f} 公里；过路费'+('已取得' if journey.tolls_cents is not None else '待核实'),
+                        transfer_note='驾驶时长来自地图；另留途中休息，不含临时停留',evidence_ids=a.evidence_ids))
             elif a.transfer_minutes:
+                mode_name={'walking':'步行','driving':'自驾' if req.transport_mode=='driving' else '驾车/出租车','transit':'公共交通'}[a.travel_mode]
                 transport.append(TransportLeg(label=a.title,route=(a.origin_location or '前项地点')+' → '+(a.destination_location or a.location or '本项地点'),
-                    mode={'walking':'步行','driving':'驾车/出租车','transit':'公共交通'}[a.travel_mode],
+                    mode=mode_name,
                     timing=f'接驳约{a.transfer_minutes}分钟，另留{a.buffer_minutes}分钟缓冲；本项{a.start:%m-%d %H:%M}开始',
                     fare_note=a.cost_notes or '费用见市内交通明细',transfer_note='接驳包含在本项时间块内' if a.includes_transfer else '接驳在本项开始前完成',
                     evidence_ids=a.evidence_ids))

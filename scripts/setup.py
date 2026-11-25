@@ -19,14 +19,10 @@ target = ROOT / '.venv'
 if not target.exists():
     venv.EnvBuilder(with_pip=True).create(target)
 python = target / ('Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
-from windows_prepare import install_dependency
-for name, command in (
-    ('python', [str(python), '-m', 'pip', 'install', '-r', 'backend/requirements.txt']),
-    ('frontend', [npm, 'ci']),
-    ('railway', [npm, 'ci', '--prefix', 'services/railway', '--ignore-scripts']),
-):
-    install_dependency(command, name, ROOT)
-subprocess.run([npm, 'run', 'build'], cwd=ROOT, check=True)
+for command in ([str(python), '-m', 'pip', 'install', '-r', 'backend/requirements.txt'],
+                [npm, 'ci'], [npm, 'ci', '--prefix', 'services/railway', '--ignore-scripts'],
+                [npm, 'run', 'build']):
+    subprocess.run(command, cwd=ROOT, check=True)
 if not (ROOT / '.env').exists():
     shutil.copyfile(ROOT / '.env.example', ROOT / '.env')
 print('Installed. Fill .env, then run: python scripts/run.py')

@@ -3,7 +3,7 @@ from pydantic import ValidationError
 from .contracts import RequirementsDraft, Requirements, RouteDecision
 
 FIELDS=('origin','destination','departure','returning','people','rooms','budget_cents')
-LABELS={'origin':'出发地','destination':'目的地','departure':'出发日期','returning':'返程日期','people':'人数','rooms':'房间数','budget_cents':'总预算'}
+LABELS={'origin':'出发地','destination':'目的地','transport_mode':'交通方式','departure':'出发日期','returning':'返程日期','people':'人数','rooms':'房间数','budget_cents':'总预算'}
 PROVINCES=frozenset('河北 山西 辽宁 吉林 黑龙江 江苏 浙江 安徽 福建 江西 山东 河南 湖北 湖南 广东 海南 四川 贵州 云南 陕西 甘肃 青海 台湾'.split())
 REGIONS={'内蒙古自治区':'内蒙古','广西壮族自治区':'广西','西藏自治区':'西藏','宁夏回族自治区':'宁夏','新疆维吾尔自治区':'新疆'}
 
@@ -49,6 +49,7 @@ async def interpret(model,session,text,today,run=None,plan=None):
         '如“我想去九寨沟玩”应识别为旅行规划，destination=九寨沟；如果正在确认目的地，用户只回复“九寨沟”或补充“就是四川阿坝那个”，应作目的地增量更新并保留原地点名。不要把普通知识提问当成旅行规划。'
         '新建旅行可以沿用历史中用户主动表达且适用的约束；修改现有条件只返回本轮明确增量。旧助手示例和未保存的默认卡片不是用户确认的信息。'
         '字段缺失为null，不猜人数、房间、预算、日期。用户明确说某条件未定时放clear_fields；金额为整数分，日期YYYY-MM-DD，相对日期按北京时间today。'
+        'transport_mode只在用户明确表达时填写：自驾、开车、驾车、自己开车去为driving；明确坐火车、高铁、铁路或公共交通为rail；没有明确表达则为null，沿用已保存值，新行程默认rail。用户说“不坐高铁，开车去”应更新为driving。'
         '任何非规划提问都不得输出planning_action=start/update/resume。needs_clarification仅指澄清消息意思，不授予启动表单的权限。'
         '返回严格符合schema的JSON：'+str(RouteDecision.model_json_schema())
     )
@@ -88,7 +89,7 @@ def collect(session,result,message_id,today,*,location=None,destination_issue=No
     for key in FIELDS:
         value=getattr(draft,key)
         if value is not None:
-            known.append(f'{LABELS[key]}：'+(f'{value/100:g} 元' if key=='budget_cents' else str(value)))
+            known.append(f'{LABELS[key]}：'+(f'{value/100:g} 元' if key=='budget_cents' else {'rail':'公共交通（铁路）','driving':'自驾'}.get(value,str(value))))
     prefix='已记录：'+'，'.join(known)+'。' if known else ''
     location_issue=trip_location_issue(draft.origin,draft.destination) or destination_issue
     if location_issue:

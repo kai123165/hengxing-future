@@ -281,8 +281,8 @@ async def select_requirements(id:str,body:RequirementsSelection):
         if last!=body.expected_message_id: raise HTTPException(409,'对话条件已更新，请查看最新行程卡后重新选择。')
         if s.get('run_id') and store.get('runs',s['run_id'])['status'] not in TERMINAL: raise HTTPException(409,'请先等待或取消当前任务，再修改出行条件。')
         values=body.values.model_dump(mode='json',exclude_none=True)
-        labels={'origin':'出发地','destination':'目的地','departure':'出发日期','returning':'返程日期','people':'人数','rooms':'房间数','budget_cents':'总预算'}
-        summary='已选择：'+'，'.join(labels[k]+' '+(f'{v/100:g} 元' if k=='budget_cents' else str(v)) for k,v in values.items() if k in labels)
+        labels={'origin':'出发地','destination':'目的地','transport_mode':'交通方式','departure':'出发日期','returning':'返程日期','people':'人数','rooms':'房间数','budget_cents':'总预算'}
+        summary='已选择：'+'，'.join(labels[k]+' '+(f'{v/100:g} 元' if k=='budget_cents' else {'rail':'公共交通（铁路）','driving':'自驾'}.get(v,str(v))) for k,v in values.items() if k in labels)
         m=store.message(id,'user',summary)
         s=store.get('sessions',id)
         today=datetime.now(timezone(timedelta(hours=8))).date().isoformat()
@@ -436,16 +436,25 @@ async def events(id:str,request:Request,after:int=0,compact:bool=False):
 @app.get('/api/plans/{id}')
 def plan(id:str):
     record=store.get('plans',id)
-    if record.get('markdown') and record.get('document_format_version',1)<4:
+    version=record.get('document_format_version',1)
+    if record.get('markdown') and (version<7 or not record.get('map_data')):
         from .contracts import Plan,Evidence
-        from .report import render
+        from .report import render,render_simple,build_map_data
+        parsed=Plan.model_validate(record['plan'])
         evidence=[Evidence.model_validate(e) for e in store.list('evidence') if e.get('run_id')==record['run_id']]
-        record['markdown']=render(Plan.model_validate(record['plan']),record['validation'],evidence,enforce_quality=False)
-        record['document_format_version']=4
+        if version<4:
+            record['markdown']=render(parsed,record['validation'],evidence,enforce_quality=False)
+        if version<6 and not record.get('simple_markdown'):
+            record['simple_markdown']=render_simple(parsed,record.get('validation',{}),evidence,enforce_quality=False)
+        if not record.get('map_data'):
+            record['map_data']=build_map_data(parsed,record.get('validation',{}),evidence)
+        record['document_format_version']=7
         store.put('plans',record)
     return record
 @app.get('/api/plans/{id}/markdown')
 def markdown(id:str): return PlainTextResponse(plan(id).get('markdown','方案未通过校验，无可交付路书'))
+@app.get('/api/plans/{id}/simple-markdown')
+def simple_markdown(id:str): return PlainTextResponse(plan(id).get('simple_markdown','方案未通过校验，无可交付简化版路书'))
 
 @app.get('/api/plans/{id}/quality')
 def plan_quality(id:str):

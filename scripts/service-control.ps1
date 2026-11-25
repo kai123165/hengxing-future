@@ -36,8 +36,16 @@ try {
     $python=Join-Path $projectRoot '.venv/Scripts/python.exe'
     if (-not (Test-Path -LiteralPath $python)) { throw '请先按照 README 安装后端依赖。' }
     if (-not (Test-Path -LiteralPath '.env')) { throw '请按 .env.example 配置 .env。' }
-    Write-Host '[3/4] 启动铁路与应用服务…'
+    if (-not (Listener 8000)) {
+        if (-not (Test-Path -LiteralPath 'node_modules')) { & npm.cmd ci; if ($LASTEXITCODE -ne 0) { throw '前端依赖安装失败。' } }
+        & npm.cmd run build
+        if ($LASTEXITCODE -ne 0) { throw '前端构建失败。' }
+    }
     if (-not (Listener 12305)) {
+        if (-not (Test-Path -LiteralPath 'services/railway/node_modules/12306-mcp/build/index.js')) {
+            & npm.cmd ci --prefix services/railway --ignore-scripts
+            if ($LASTEXITCODE -ne 0) { throw '铁路依赖安装失败。' }
+        }
         & node scripts/start-railway.mjs
         $deadline=(Get-Date).AddSeconds(30)
         while (-not (Listener 12305)) {
