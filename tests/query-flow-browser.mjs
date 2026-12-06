@@ -32,7 +32,8 @@ try{
   else throw Error('Unexpected mock request '+method+' '+path);
   return route.fulfill({json:structuredClone(value)});
  });
- await page.goto('http://127.0.0.1:8000/#workspace',{waitUntil:'networkidle'});
+ await page.goto((process.env.TRAVEL_TEST_URL||'http://127.0.0.1:8000')+'/#workspace',{waitUntil:'networkidle'});
+ const initialHistoryCalls=requests.filter(request=>request.startsWith('GET /api/sessions?summary')).length;
  const input=page.getByRole('textbox',{name:'向主智能体输入需求',exact:true});
  await input.fill('查青岛的车次和天气');await page.getByRole('button',{name:'发送需求',exact:true}).click();
  const card=page.getByRole('region',{name:'车次查询卡',exact:true});await expect(card).toBeVisible();
@@ -71,6 +72,7 @@ try{
  await page.screenshot({path:'.qa/orchestration-desktop.png',fullPage:true,animations:'disabled'});
  // A wheel gesture over the horizontally pannable SVG must scroll the page.
  const scrollBody=page.locator('.run-overlay-body');
+ await page.setViewportSize({width:1500,height:800});
  await scrollBody.evaluate(el=>{el.scrollTop=0});
  await page.locator('.mission-canvas-scroll').hover({position:{x:400,y:160}});
  await page.mouse.wheel(0,430);
@@ -103,7 +105,7 @@ try{
  await emit([makeEvent('task.succeeded','traffic','success','交通任务结束','synthesizing','traffic_1'),makeEvent('task.succeeded','weather','success','天气任务结束','synthesizing','weather_2'),makeEvent('run.completed','router','success','查询完成','completed')]);
  await expect(page.locator('.run-outcome')).toContainText('查询完成');await expect(overlay).not.toBeVisible({timeout:6000});
  await expect(page.getByRole('heading',{name:'车次与天气查询结果'})).toBeVisible();
- assert.equal(requests.filter(r=>r.startsWith('GET /api/sessions?summary')).length,1);
+ assert.equal(requests.filter(r=>r.startsWith('GET /api/sessions?summary')).length,initialHistoryCalls);
  await input.fill('只查青岛天气');await page.getByRole('button',{name:'发送需求',exact:true}).click();await expect(overlay).toBeVisible();
  await expect.poll(()=>page.evaluate(()=>window.testStreams.filter(s=>!s.closed).length)).toBe(1);
  session.messages.push({id:'failed',role:'assistant',text:'天气查询未完成，请稍后重试。'});

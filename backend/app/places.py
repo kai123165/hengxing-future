@@ -32,6 +32,39 @@ def candidates(evidence):
     return list(result.values())
 
 
+def ground_model_sources(plan,evidence,previous=None):
+    """The compiler binds provenance; the model selects places and activities."""
+    sources=[e.model_dump(mode='json') if hasattr(e,'model_dump') else e for e in evidence]
+    known={e['id'] for e in sources}
+    old_activities={a['id']:a for a in (previous or {}).get('activities',[])}
+    old_costs={c['id']:c for c in (previous or {}).get('costs',[])}
+    for activity in plan.activities:
+        old=old_activities.get(activity.id,{})
+        identity=('location','city','rail_segment_id','driving_journey_id')
+        same=all(old.get(key)==getattr(activity,key) for key in identity)
+        activity.evidence_ids=[ref for ref in old.get('evidence_ids',[]) if ref in known] if same else []
+        activity.place_reference=None
+    for cost in plan.costs:
+        old=old_costs.get(cost.id,{})
+        same=all(old.get(key)==getattr(cost,key) for key in ('label','category','basis','unit_cents'))
+        cost.evidence_ids=[ref for ref in old.get('evidence_ids',[]) if ref in known] if same else []
+    plan=resolve_places(plan,evidence)
+    rail={s.id:j.evidence_id for j in plan.rail_journeys for s in j.segments}
+    driving={j.id:j.evidence_id for j in plan.driving_journeys}
+    for activity in plan.activities:
+        source=rail.get(activity.rail_segment_id) or driving.get(activity.driving_journey_id)
+        if source:activity.evidence_ids=list(dict.fromkeys([*activity.evidence_ids,source]))
+    return ground_advice_sources(plan,evidence)
+
+
+def ground_advice_sources(plan,evidence):
+    catalog=candidates(evidence)
+    for block in [*plan.stay_guide,*plan.dining_guide]:
+        text=block.title+' '+block.recommendation+' '+block.tradeoffs
+        block.evidence_ids=list(dict.fromkeys(row['evidence_id'] for row in catalog if row['name'] in text))
+    return plan
+
+
 def _hotel(row):
     return row['typecode'].startswith('10') or bool(re.search('住宿|酒店|宾馆|旅馆|客栈|公寓',row['name']+row['kind']))
 
@@ -133,9 +166,10 @@ def resolve_places(plan,evidence):
         raw=canonical(a.location)
         lodging=bool(re.search('酒店|住宿|客栈|旅馆',a.location) and re.search('入住|退房|取.*行李|住宿|酒店',a.title))
         meal=bool(re.search('早餐|午餐|晚餐|用餐|简餐',a.title))
+        meal_area=meal and bool(re.search('附近|周边|就近',a.location))
         matches=[row for row in catalog if canonical(row['name']) in raw
                  and (not a.city or not row['city'] or a.city.removesuffix('市')==row['city'].removesuffix('市'))
-                 and (not lodging or _hotel(row)) and (not meal or _food(row) or _hotel(row))]
+                 and (not lodging or _hotel(row)) and (not meal or meal_area or _food(row) or _hotel(row))]
         if matches:
             longest=max(len(canonical(row['name'])) for row in matches)
             choices=[row for row in matches if len(canonical(row['name']))==longest]
@@ -153,5 +187,5 @@ def resolve_places(plan,evidence):
                 row=matched[prior.id]
                 bind(a,row)
                 a.practical_tips=list(dict.fromkeys([*a.practical_tips,'在本地点周边就近用餐，餐馆尚未指定，费用沿用餐饮预算。']))
-        if a.id in matched:prior=a
+        prior=a
     return result

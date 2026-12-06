@@ -15,8 +15,10 @@
     "test:conversation": "node tests/conversation-browser.mjs",
     "test:memory": "node tests/memory-browser.mjs",
     "test:query-ui": "node tests/query-flow-browser.mjs",
+    "test:stage-ui": "node tests/lakeside-stage-browser.mjs",
     "test:weather-ui": "node tests/weather-risk-browser.mjs",
     "test:trip-map": "node tests/trip-map-browser.mjs",
+    "test:route-book": "node --test tests/route-book-data.test.mjs && node tests/route-book-browser.mjs && node tests/route-map-resolution-browser.mjs && node tests/full-route-itinerary-browser.mjs",
     "test:driving": "node tests/driving-browser.mjs",
     "test:conflict-ui": "node tests/conflict-browser.mjs",
     "test:platform": ".venv/Scripts/python -m pytest backend/tests/test_platform.py -q",
@@ -26,7 +28,10 @@
     "start": "python scripts/run.py"
   },
   "dependencies": {
+    "coordtransform": "2.1.2",
+    "leaflet": "1.9.4",
     "lucide-react": "^0.468.0",
+    "maplibre-gl": "6.20.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-markdown": "^10.1.0",

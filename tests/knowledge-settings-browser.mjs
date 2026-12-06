@@ -10,6 +10,7 @@ try{
   const r=route.request(),u=new URL(r.url()),p=u.pathname;let v;
   if(p==='/api/health')v={model_configured:true};else if(p==='/api/tools')v=[];
   else if(p==='/api/settings')v={model_configured:true,model_name:'test-model',provider_host:'example.invalid',weather_alerts_configured:false};
+  else if(p==='/api/experiences')v={records:[]};
   else if(p==='/api/knowledge')v={total:records.length,provinces:[...new Set(records.map(x=>x.province))],custom_count:records.filter(x=>x.custom).length,records};
   else if(p==='/api/knowledge/retrieve')v={records:records.filter(x=>x.aliases.some(a=>u.searchParams.get('q').includes(a)))};
   else if(p.startsWith('/api/knowledge/records')){
@@ -20,7 +21,7 @@ try{
   else if(p.startsWith('/api/runs/'))v=run;else v=session;
   return route.fulfill({json:structuredClone(v)});
  });
- await page.goto('http://127.0.0.1:8000/#workspace',{waitUntil:'networkidle'});
+ await page.goto((process.env.TRAVEL_TEST_URL||'http://127.0.0.1:8000')+'/#workspace',{waitUntil:'networkidle'});
  const nav=page.locator('.primary-sidebar nav');
  await nav.getByRole('button',{name:'RAG 知识库',exact:true}).click();await expect(page.getByRole('heading',{name:'RAG 知识库',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'新增城市资料',exact:true}).click();let dialog=page.getByRole('dialog',{name:'新增城市资料',exact:true});

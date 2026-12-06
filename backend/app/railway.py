@@ -9,12 +9,25 @@ from .store import now, uid
 from .errors import ExecutionError, describe
 
 CHINA = timezone(timedelta(hours=8))
+RAIL_OPTIONS_PER_DIRECTION = 2
+
+
+def rail_options(journeys):
+    """The recommended journey and one alternative, retaining every segment."""
+    field=lambda item,key:item[key] if isinstance(item,dict) else getattr(item,key)
+    selected=[]
+    for direction in ('outbound','return'):
+        options=[item for item in journeys if field(item,'direction')==direction]
+        options.sort(key=lambda item:not field(item,'recommended'))
+        selected.extend(options[:RAIL_OPTIONS_PER_DIRECTION])
+    return selected
 
 def payload(result):
     structured = getattr(result, 'structuredContent', None)
     if isinstance(structured, list): return structured
     for part in result.content:
         if getattr(part, 'type', None) == 'text':
+            if part.text.strip()=='很抱歉，未查到相关的列车余票。(没有查询到中转方案)':return []
             try:
                 value = json.loads(part.text)
                 if isinstance(value, list): return value
@@ -180,23 +193,58 @@ async def query_round_trip(req, catalog, call, *, economy=False, rail_budget_cen
     if location:
         notes.append(f'铁路查询以「{destination}」为到达或返程站点范围。实际目的地是「{location.name}」，需另核对车站与目的地之间的接驳。')
     direction_records=[]
+    empty_transfers=set()
+    connections={}
     direct_only=any(re.search(r'必须直达|只坐直达|仅限直达|不(?:接受|要)?(?:换乘|中转)',text) for text in req.hard_constraints)
     def eligible(journey):
         return (safe_journey(journey, req.people) and journey.segments[-1].arrival.date() <= req.returning
                 and (not direct_only or len(journey.segments)==1))
 
-    async def query_transfers(direction, day, pairs, found, *, economical=False):
+    async def query_transfers(direction, day, pairs, found, *, economical=False,middle=''):
         if direct_only or 'get-interline-tickets' not in names:
             return 0, 0
         attempts=successful=0
-        for start,end in pairs[:4 if economical else 2]:
+        for start,end in pairs:
+            query_key=(day,start,end,middle)
+            if query_key in empty_transfers:continue
             args={'date':day,'fromStation':start,'toStation':end,'format':'json','limitedNum':10 if economical else 4,'sortFlag':'duration'}
+            if middle:args['middleStation']=middle
             rows=await invoke('get-interline-tickets',args);attempts+=1
             if rows is not None:
                 successful+=1
                 found.extend(normalize(rows,direction,day,evid,stamp,len(found)))
+                if not rows:empty_transfers.add(query_key)
             if not economical and any(len(j.segments)>1 and eligible(j) for j in found):break
         return attempts, successful
+
+    async def query_connection(direction,day,start,hub,end):
+        """Continue on the feeder's actual arrival date, including overnight trains."""
+        key=(direction,day,start,hub,end)
+        if key in connections:return connections[key],0,0
+        attempts=successful=0
+        rows=await invoke('get-tickets',{'date':day,'fromStation':start,'toStation':hub,'format':'json','limitedNum':0})
+        attempts+=1;successful+=rows is not None
+        feeders=[j.segments[0] for j in normalize(rows,direction,day,evid,stamp)
+                 if len(j.segments)==1 and j.segments[0].from_station==start and j.segments[0].to_station==hub
+                 and safe_journey(j,req.people) and j.segments[0].arrival.date()<=req.returning]
+        dates=sorted({date for leg in feeders for date in (leg.arrival+timedelta(minutes=45),leg.arrival+timedelta(minutes=360))
+                      if date.date()<=req.returning})
+        onward={}
+        for arrival_day in sorted({date.date().isoformat() for date in dates}):
+            rows=await invoke('get-tickets',{'date':arrival_day,'fromStation':hub,'toStation':end,'format':'json','limitedNum':0})
+            attempts+=1;successful+=rows is not None
+            for journey in normalize(rows,direction,arrival_day,evid,stamp):
+                if len(journey.segments)!=1 or not safe_journey(journey,req.people):continue
+                leg=journey.segments[0]
+                if leg.from_station==hub and leg.to_station==end:onward[leg.id]=leg
+        found=[]
+        for first,second in itertools.product(feeders,onward.values()):
+            gap=(second.departure-first.arrival).total_seconds()/60
+            if not 45<=gap<=360:continue
+            found.extend(j for j in normalize([{'ticketList':[raw_segment(first),raw_segment(second)]}],direction,day,evid,stamp) if eligible(j))
+        found.sort(key=lambda j:fare_order(j,req.people))
+        connections[key]=found
+        return found,attempts,successful
 
     for direction,day,starts,ends in [('outbound',str(req.departure),origins,destinations),('return',str(req.returning),destinations,origins)]:
         found=[];attempts=0;successful=0
@@ -246,6 +294,28 @@ async def query_round_trip(req, catalog, call, *, economy=False, rail_budget_cen
                 if any(safe_journey(j,req.people) for j in found):break
         direction_records.append(dict(direction=direction,day=day,pairs=pairs,found=found,attempts=attempts,successful=successful))
 
+    if not direct_only:
+        for record in direction_records:
+            if any(eligible(j) for j in record['found']):continue
+            anchors={}
+            for other in direction_records:
+                for journey in other['found']:
+                    if len(journey.segments)!=2:continue
+                    first,second=journey.segments
+                    if first.to_station!=second.from_station:continue
+                    route=(first.from_station,first.to_station,second.to_station)
+                    if other['direction']!=record['direction']:route=tuple(reversed(route))
+                    if (route[0],route[2]) in record['pairs']:anchors[route]=journey
+            for start,hub,end in anchors:
+                attempts,successful=await query_transfers(record['direction'],record['day'],[(start,end)],record['found'],middle=hub)
+                record['attempts']+=attempts;record['successful']+=successful
+                if not any(eligible(j) for j in record['found']):
+                    joined,attempts,successful=await query_connection(record['direction'],record['day'],start,hub,end)
+                    record['found'].extend(joined);record['attempts']+=attempts;record['successful']+=successful
+                if any(eligible(j) for j in record['found']):
+                    notes.append(f'{"去程" if record["direction"]=="outbound" else "返程"}依据已查铁路连接补查「{hub}」中转，逐段采用实际乘车日期；跨日到达不当作当天抵达。')
+                    break
+
     def best_fare(record):
         prices = [journey_fare(j, req.people) for j in record['found'] if eligible(j)]
         return min((price for price in prices if price is not None), default=None)
@@ -288,22 +358,8 @@ async def query_round_trip(req, catalog, call, *, economy=False, rail_budget_cen
                 if first.to_station==second.from_station:
                     anchors.setdefault((first.from_station,first.to_station,second.to_station),journey)
             for start,hub,end in list(anchors)[:2]:
-                legs=[]
-                for a,b in [(start,hub),(hub,end)]:
-                    args={'date':day,'fromStation':a,'toStation':b,'format':'json','limitedNum':0}
-                    rows=await invoke('get-tickets',args);record['attempts']+=1
-                    if rows is not None:record['successful']+=1
-                    legs.append([j.segments[0] for j in normalize(rows,direction,day,evid,stamp)
-                                 if len(j.segments)==1 and j.segments[0].from_station==a and j.segments[0].to_station==b
-                                 and safe_journey(j,req.people)])
-                combinations=[]
-                for first,second in itertools.product(*legs):
-                    gap=(second.departure-first.arrival).total_seconds()/60
-                    if not 45<=gap<=360:continue
-                    combined=normalize([{'ticketList':[raw_segment(first),raw_segment(second)]}],direction,day,evid,stamp)
-                    combinations.extend(j for j in combined if eligible(j))
-                # Bound the persisted pool after comparing prices, never before.
-                combinations.sort(key=lambda j:fare_order(j,req.people))
+                combinations,attempts,successful=await query_connection(direction,day,start,hub,end)
+                record['attempts']+=attempts;record['successful']+=successful
                 found.extend(combinations[:12])
 
     pools=[]
@@ -312,17 +368,18 @@ async def query_round_trip(req, catalog, call, *, economy=False, rail_budget_cen
         record['found']=list(unique.values())
         pools.append([j for j in record['found'] if eligible(j)])
     def pair_rank(pair):
+        from .itinerary_policy import rail_pair_quality
         prices=[journey_fare(j,req.people) for j in pair]
         known=all(p is not None for p in prices)
         total=sum(p for p in prices if p is not None)
         transfers=sum(len(j.segments)-1 for j in pair)
-        available=usable_visit_minutes(pair)
-        # Prefer direct within the transport allowance; otherwise compare actual
-        # full round-trip fares. Unknown prices never win by counting as zero.
+        # Within the allowance preserve usable travel days before a small fare
+        # saving, including economy searches. Beyond it compare actual fares.
         return (not known, total>limit if known else True,
-                max(0,180-available) if known and total<=limit else 0,
+                rail_pair_quality(pair,req) if known and total<=limit else (0,0,0),
                 total if budget_search else transfers,
                 transfers if budget_search else total,
+                rail_pair_quality(pair,req),
                 *(fare_order(j,req.people)[3:] for j in pair))
     def usable_visit_minutes(pair):
         from datetime import time
@@ -346,10 +403,10 @@ async def query_round_trip(req, catalog, call, *, economy=False, rail_budget_cen
         unique={tuple((s.train_code,s.from_station,s.to_station,s.departure.isoformat()) for s in j.segments):j for j in record['found']}
         found=list(unique.values())
         eligible_candidates=[j for j in found if eligible(j)]
+        preferred=selected[0 if direction=='outbound' else 1] if selected else None
         if eligible_candidates:
             fewest=min(len(j.segments) for j in eligible_candidates)
             preferred_pool=[j for j in eligible_candidates if len(j.segments)==fewest]
-            preferred=selected[0 if direction=='outbound' else 1] if selected else None
             if preferred:
                 preferred.recommended=True
                 for leg in preferred.segments:
@@ -358,7 +415,7 @@ async def query_round_trip(req, catalog, call, *, economy=False, rail_budget_cen
         for j in found:
             j.availability_note='所列席别中有满足本次人数的坐席；以付款前库存为准' if all(any(seat_available(s,req.people) for s in leg.seats) for leg in j.segments) else '部分车段没有可确认满足本次人数的坐席，不作为可订承诺'
         found.sort(key=lambda j:(not j.recommended,not eligible(j),fare_order(j,req.people)))
-        all_journeys.extend(found[:4])
+        all_journeys.extend(found[:RAIL_OPTIONS_PER_DIRECTION])
         label='去程' if direction=='outbound' else '返程'
         scope=list(dict.fromkeys((r['arguments']['fromStation'],r['arguments']['toStation']) for r in [*responses,*errors] if r.get('arguments',{}).get('date')==day))
         queries.append({'direction':direction,'date':day,'station_pairs':scope,'attempts':attempts,'successful':successful,'candidates':len(found)})
@@ -388,6 +445,9 @@ async def query_round_trip(req, catalog, call, *, economy=False, rail_budget_cen
     search={'economy':budget_search,'rail_budget_cents':limit,'selected_cents':selected_cost.unit_cents if selected_cost else None,
             'pair_candidates':pair_count,'scope':'queried_candidates','query_errors':len(errors),
             'usable_visit_minutes':usable_visit_minutes(selected) if selected else None}
+    from .itinerary_policy import rail_visit_windows
+    search['daytime_visit_minutes']=rail_visit_windows(selected,req) if selected else []
+    notes.append('默认轻松游优先保留每日游览窗口，在交通预算内比较早到和下午/晚间返程；受实际班次或已确认时刻限制时需说明不足。')
     return Evidence(id=evid,source_type='real',provider=service,queried_at=stamp,applicable_dates=sorted({q['date'] for q in queries if q['successful']}),values={'responses':responses,'errors':errors,'railway':{'journeys':[j.model_dump(mode='json') for j in all_journeys],'queries':queries,'notes':notes,'budget_search':search}},missing=['余票和价格是查询快照，不代表已购票；市内接驳需按实际地址及路况核对。'],url='https://www.12306.cn/')
 
 def payload_dict(result):

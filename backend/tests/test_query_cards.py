@@ -80,6 +80,12 @@ def test_compact_api_omits_all_report_bodies_and_tool_snapshots():
         summary=next(s for s in client.get('/api/sessions?summary=true').json() if s['id']==sid)
         assert summary['message_count'] and all(m.get('kind')=='report' and 'city_knowledge' not in m for m in summary['messages'])
         assert 'requirements_draft' not in summary
+        assert summary['messages'] and 'roadbook' not in summary['messages'][-1]
+        archive=next(s for s in client.get('/api/sessions?summary=true&roadbooks=true').json() if s['id']==sid)
+        card=archive['messages'][-1]['roadbook']
+        assert card['id']==run['selected_plan_id']
+        assert (card['origin'],card['destination'],card['departure'],card['return_date'])==(REQ['origin'],REQ['destination'],REQ['departure'],REQ['returning'])
+        assert set(card)=={'id','origin','destination','city','departure','return_date','transport_mode','status'}
 
 @pytest.mark.parametrize('content',['```json\n{"answer":"ok"}\n```',json.dumps(json.dumps({'answer':'ok'})),[{'type':'text','text':'{"answer":"ok"}'}]])
 def test_supported_json_wrappers_are_parsed_without_repairing_facts(content):

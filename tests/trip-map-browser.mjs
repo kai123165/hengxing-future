@@ -1,5 +1,10 @@
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
+
+const screenshots=process.env.TRAVEL_TEST_SCREENSHOTS_DIR||'artifacts';
+await mkdir(screenshots,{recursive:true});
 
 const browser=await chromium.launch({channel:'msedge',headless:true});
 const errors=[];
@@ -13,7 +18,7 @@ try{
     days:[
       {index:1,date:'2026-11-25',theme:'老城与海岸线',weather:{available:true,summary:'白天小雨，夜间多云；10～20℃。',clothing:'毛衣或抓绒、厚外套和长裤；带折叠伞或雨衣。',level:'caution',warning:'预计小雨，外出注意防护，可准备室内备选。'},stops:[
         {id:'d1-a',name:'栈桥',kind_label:'户外活动',time:'09:30',travel_mode:'walking',transfer_minutes:20,point:[120.36,36.06],note:'海边风大，注意保暖。'},
-        {id:'d1-b',name:'天主教堂',kind_label:'行程安排',time:'11:00',travel_mode:'walking',transfer_minutes:15,point:[120.35,36.07],note:''},
+        {id:'d1-b',name:'天主教堂',kind_label:'行程安排',time:'11:00—12:00（参考，含短途接驳）',travel_mode:'walking',transfer_minutes:15,point:[120.35,36.07],note:'栈桥 → 天主教堂 · 步行，预计 15 分钟'},
         {id:'d1-c',name:'中山路',kind_label:'午餐',time:'12:20',travel_mode:'walking',transfer_minutes:10,point:[120.34,36.08],note:''},
         {id:'d1-d',name:'信号山公园',kind_label:'户外活动',time:'14:00',travel_mode:'driving',transfer_minutes:25,point:[120.33,36.09],note:''},
         {id:'d1-e',name:'台东夜市',kind_label:'晚餐',time:'18:00',travel_mode:'transit',transfer_minutes:30,point:null,note:''}
@@ -35,7 +40,7 @@ try{
     const value=path==='/api/health'?{model_configured:true}:path==='/api/tools'?[]:path==='/api/sessions'?[session]:path.startsWith('/api/plans/')?record:session;
     return route.fulfill({json:value});
   });
-  await page.goto('http://127.0.0.1:5173/#workspace',{waitUntil:'domcontentloaded',timeout:60000});
+  await page.goto((process.env.TRAVEL_TEST_URL||'http://127.0.0.1:5173')+'/#workspace',{waitUntil:'domcontentloaded',timeout:60000});
   await page.getByRole('button',{name:'阅读详细路书',exact:true}).click();
   await expect(page.locator('.live-document')).toContainText('预算明细');
   await page.getByRole('button',{name:'行程地图',exact:true}).click();
@@ -44,12 +49,14 @@ try{
   await expect(page.locator('.trip-map')).toContainText('10～20℃');
   await expect(page.locator('.trip-map')).toContainText('毛衣或抓绒');
   assert.equal(await page.locator('.trip-map-pin').count(),4);
-  await page.locator('.trip-map').screenshot({path:'artifacts/trip-map-desktop.png'});
+  await page.locator('.trip-map').screenshot({path:join(screenshots,'trip-map-desktop.png')});
   await expect(page.getByText('查看 1 个待定位安排',{exact:true})).toBeVisible();
   assert.equal(await page.getByRole('button',{name:'Markdown',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'打印 / 保存 PDF',exact:true}).count(),0);
   await page.getByRole('button',{name:'02，天主教堂',exact:true}).click();
   await expect(page.locator('.trip-map-place-card')).toContainText('天主教堂');
+  await expect(page.locator('.trip-map-place-card')).toContainText('11:00—12:00（参考，含短途接驳）');
+  await expect(page.locator('.trip-map-place-card')).toContainText('栈桥 → 天主教堂');
   const nav=page.getByRole('link',{name:'打开导航',exact:true});
   const href=await nav.getAttribute('href');
   assert.ok(href.startsWith('https://uri.amap.com/navigation?'));
@@ -75,7 +82,7 @@ try{
   const canvasBox=await page.locator('.trip-map-canvas').boundingBox();
   assert.ok(canvasBox&&canvasBox.height>200);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  await page.locator('.trip-map-panel').screenshot({path:'artifacts/trip-map-mobile.png'});
+  await page.locator('.trip-map-panel').screenshot({path:join(screenshots,'trip-map-mobile.png')});
   await page.getByRole('button',{name:'返回工作空间',exact:true}).click();
   record.map_data=null;
   await page.reload({waitUntil:'domcontentloaded'});

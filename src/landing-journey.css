@@ -1,6 +1,6 @@
 /* Let the spring meadow dissolve into the same quiet paper used below it. */
 .landing-page{background:#eef3e9}
-.landing-stage:after{content:'';position:absolute;bottom:0;left:0;right:0;height:240px;z-index:0;pointer-events:none;background:linear-gradient(180deg,#eef3e900,#eef3e938 28%,#eef3e9c9 72%,#eef3e9)}
+.landing-stage:after{content:'';position:absolute;bottom:0;left:0;right:0;height:clamp(100px,16dvh,175px);z-index:0;pointer-events:none;background:linear-gradient(180deg,#eef3e900,#eef3e980 58%,#eef3e9)}
 .landing-footer{color:#315a3e;text-shadow:0 1px 8px #f9fff7ba}
 .landing-footer>p>span{background:#6b8b6159}
 .landing-scroll-cue{color:#345d3d;text-shadow:0 1px 7px #f9fff7a6}
@@ -83,10 +83,10 @@
 .journey-postcard:focus-visible{outline-color:#65845a}
 .landing-journey [data-reveal]{opacity:0;transform:translateY(26px) perspective(1000px) rotateX(2deg);transition:opacity .8s ease,transform .8s ease}
 .landing-journey [data-reveal].is-revealed{opacity:1;transform:translateY(0) perspective(1000px) rotateX(0)}
-.landing-still .landing-intro{height:100svh;min-height:760px}
+.landing-still .landing-intro{height:var(--landing-screen)}
 .landing-still .landing-stage{position:relative}
 .landing-still .landing-scroll-cue svg{animation:none}
 .landing-still .landing-journey [data-reveal]{opacity:1;transform:none;transition:none}
 .landing-still .journey-postcard,.landing-still .postcard-photo{transform:none;transition:none}
-@media(prefers-reduced-motion:reduce){.landing-intro{height:100svh;min-height:760px}.landing-stage{position:relative}.landing-scroll-cue svg{animation:none}.landing-journey [data-reveal]{opacity:1;transform:none;transition:none}.journey-postcard,.postcard-photo{transform:none!important;transition:none}}
+@media(prefers-reduced-motion:reduce){.landing-intro{height:var(--landing-screen)}.landing-stage{position:relative}.landing-scroll-cue svg{animation:none}.landing-journey [data-reveal]{opacity:1;transform:none;transition:none}.journey-postcard,.postcard-photo{transform:none!important;transition:none}}
 @media(min-width:1024px) and (max-width:1280px){.landing-scroll-cue{font-size:10px!important;left:3%;bottom:4.5%}.journey-discover{padding-block:55px 30px}.journey-discover h2{font-size:38px}.journey-postcard{flex-basis:320px;height:420px}.journey-how{gap:44px;padding-block:45px}.journey-how-intro{min-height:500px}.journey-how-intro>div{padding-inline:25px}.journey-how-intro h2{font-size:30px}.journey-how-content>h3{font-size:29px}.journey-last h2{font-size:29px}.journey-last>button{font-size:13px;padding-inline:22px}}

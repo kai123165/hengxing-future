@@ -56,7 +56,7 @@ def test_budget_uses_scoped_prices_keeps_missing_return_and_ignores_model_amount
     assert '全程总价待确认' in text and '¥22.00–40.00' in text and '来源限定的三餐套餐区间' in text
 
 
-def test_cost_first_keeps_required_and_free_visits_within_the_day():
+def test_budget_keeps_both_affordable_paid_and_free_visits_within_the_day():
     req=Requirements(**REQ)
     plan=fixture_plan(req,1,'normal')
     paid, free=plan.activities[1:3]
@@ -70,8 +70,8 @@ def test_cost_first_keeps_required_and_free_visits_within_the_day():
     priced=apply_budget(plan,req,prepare_budget(req,[evidence(req,{'price_quotes':quotes})]))
     arcs=[TravelArc(a.id,b.id,10) for a in priced.activities for b in priced.activities if a!=b and a.start.date()==b.start.date()]
     selected=solve_itinerary(priced,req,arcs)
-    assert selected.computation['attempts'][0]['price_first']
-    assert paid.id not in {a.id for a in selected.activities}
+    assert not selected.computation['attempts'][0]['price_first']
+    assert paid.id in {a.id for a in selected.activities}
     assert free.id in {a.id for a in selected.activities}
     req.hard_constraints=['必去收费展馆']
     assert paid.id in {a.id for a in solve_itinerary(priced,req,arcs).activities}
@@ -86,7 +86,7 @@ def test_first_plan_receives_budget_and_compares_or_preserves_pending_draft(monk
             assert preflight['necessary_costs'] and preflight['unknown']
             assert preflight['quoted_cents']==12000*req.rooms*(req.returning-req.departure).days
             p=fixture_plan(req,data['version'],'normal')
-            p.base='贵港宾馆';p.activities[1].title='入住贵港宾馆'
+            p.base='贵港宾馆';p.activities[1].title='贵港宾馆休息'
             p.activities[1].location='贵港宾馆';p.activities[1].city=req.destination;p.activities[1].optional=False
             p.costs[1].unit_cents=500000
             for a in p.activities:

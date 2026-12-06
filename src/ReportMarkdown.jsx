@@ -10,9 +10,27 @@ function Callout({children}){
 }
 function Table({children,...props}){
  const text=plain(children);
- const kind=text.includes('席别 / 单人票价 / 余票')?'rail-table':text.includes('计费口径')?'budget-table':'schedule-table';
+ const kind=text.includes('最近查询时间')&&text.includes('查询记录')?'source-table':text.includes('席别 / 单人票价 / 余票')?'rail-table':text.includes('计费口径')?'budget-table':'schedule-table';
  return <div className={'report-table-scroll '+kind}><table {...props}>{children}</table></div>;
 }
+
+function sourceRecords(){
+ return tree=>{
+  const nodes=tree.children;
+  for(let index=0;index<nodes.length;index++){
+   const opening=nodes[index];
+   if(opening.type!=='html')continue;
+   const match=opening.value.trim().match(/^<details>\s*<summary>(查看完整查询记录（\d+条）)<\/summary>$/);
+   if(!match)continue;
+   const offset=nodes.slice(index+1).findIndex(node=>node.type==='html'&&node.value.trim()==='</details>');
+   if(offset<0)continue;
+   const end=index+1+offset;
+   nodes.splice(index,end-index+1,{type:'sourceRecords',data:{hName:'details',hProperties:{className:['source-records']}},children:[
+    {type:'sourceSummary',data:{hName:'summary'},children:[{type:'text',value:match[1]}]},...nodes.slice(index+1,end)
+   ]});
+  }
+ };
+}
 export default function ReportMarkdown({children}){
- return <Markdown remarkPlugins={[remarkGfm]} components={{blockquote:({node,...props})=><Callout {...props}/>,table:({node,...props})=><Table {...props}/>}}>{children}</Markdown>;
+ return <Markdown remarkPlugins={[remarkGfm,sourceRecords]} components={{blockquote:({node,...props})=><Callout {...props}/>,table:({node,...props})=><Table {...props}/>}}>{children}</Markdown>;
 }

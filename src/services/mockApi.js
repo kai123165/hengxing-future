@@ -52,7 +52,7 @@ function createMockRun(sessionId) {
 const mockHandlers = {
   'GET /sessions': () => {
     if (!sessions.length) createMockSession('青岛周末两日游');
-    return sessions.map(s => ({ id: s.id, title: s.title, created_at: s.created_at, message_count: s.messages.length, run_id: s.run_id }));
+    return sessions.map(s => ({ ...s, message_count: s.messages.length }));
   },
 
   'GET /health': () => ({

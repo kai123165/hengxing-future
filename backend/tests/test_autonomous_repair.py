@@ -53,18 +53,18 @@ def test_repeated_local_failure_triggers_full_replan_without_user_changes(monkey
     async def plan(req, evidence, version, previous=None, diagnostic=None):
         calls.append((previous, diagnostic))
         result = fixture_plan(req, version, 'normal')
-        if version < 4:
+        if version==1 or previous is not None:
             result.activities[1].transfer_minutes = 1500
             result.activities[1].optional = False
         return result
     monkeypatch.setattr(main.coordinator.supervisor, 'plan', plan)
     with TestClient(main.app) as c:
         sid, run = start(c, 'autonomous-replan')
-        assert run['status'] == 'completed' and len(calls) == 4
-        assert calls[1][0] and calls[2][0] is None and calls[3][0] is None
-        assert len(calls[3][1]['attempts']) == 3
-        assert any(t['code']=='SCHEDULE_INFEASIBLE' for t in calls[3][1]['repair_targets'])
-        assert [e['repair_strategy'] for e in run['events'] if e['event_type'] == 'repair.started'] == ['patch', 'replan', 'replan']
+        assert run['status'] == 'completed' and len(calls) == 3
+        assert calls[1][0] and calls[2][0] is None
+        assert len(calls[2][1]['attempts']) == 2
+        assert any(t['code']=='SCHEDULE_INFEASIBLE' for t in calls[2][1]['repair_targets'])
+        assert [e['repair_strategy'] for e in run['events'] if e['event_type'] == 'repair.started'] == ['patch', 'replan']
         assert any(e['event_type']=='repair.repeated' for e in run['events'])
         for record in run['plans']:
             assert record['plan']['requirements'] == run['requirements']

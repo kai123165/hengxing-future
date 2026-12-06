@@ -49,6 +49,19 @@ def test_invalid_input_does_not_change_records():
         assert c.put('/api/knowledge/records/错误',json={'province':'山东省','city':'青岛','intro':'介绍'}).status_code==422
         assert c.get('/api/knowledge').json()['total']==total
 
+def test_structured_notes_are_searchable_and_resolve_gap():
+    from backend.app.knowledge import knowledge_evidence
+    with TestClient(main.app) as c:
+        knowledge_evidence('测试缺口城')
+        assert any(gap['query'] == '测试缺口城' for gap in c.get('/api/knowledge').json()['gaps'])
+        body={'province':'测试地区','city':'测试缺口城','intro':'用于验证知识缺口补全。',
+              'aliases':[],'tags':['亲子','雨天备选'],'practical':'博物馆周一闭馆，出发前复核。'}
+        assert c.post('/api/knowledge/records',json=body).status_code==200
+        found=c.get('/api/knowledge',params={'q':'雨天备选'}).json()['records'][0]
+        assert found['tags']==['亲子','雨天备选'] and found['practical'].startswith('博物馆')
+        assert not any(gap['query']=='测试缺口城' for gap in c.get('/api/knowledge').json()['gaps'])
+
+
 def test_settings_never_return_credentials(monkeypatch):
     monkeypatch.setenv('MODEL_API_KEY','private-model-test-value')
     monkeypatch.setenv('QWEATHER_API_KEY','private-weather-test-value')

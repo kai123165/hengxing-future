@@ -13,9 +13,15 @@ def history(session):
     return window(session)[0]
 
 def context(session,run=None,plan=None):
-    question=(run or {}).get('question') or next((m.get('question') for m in reversed(session.get('messages',[])) if m.get('kind')=='negotiation' and m.get('question')),None)
+    question=(run or {}).get('question')
+    failure=(run or {}).get('failure')
+    if not question and not failure:
+        question=next((m['question'] for m in reversed(session.get('messages',[])) if m.get('kind')=='negotiation' and m.get('question')),None)
+    conflict={k:question[k] for k in ('kind','text','groups','conflicts','actions') if k in question} if question else None
+    if not conflict and failure:
+        conflict={'kind':'failure','text':failure['message']}
     return dict(short_term_memory=window(session)[1],trip_details=trip_memory(session),confirmed_requirements=session.get('confirmed_requirements') or (session.get('requirements') if (session.get('requirements') or {}).get('confirmed') else None),
-        validation_conflict={k:question[k] for k in ('kind','text','groups','conflicts','actions') if k in question} if question else None,
+        validation_conflict=conflict,
         trip_focus=bool(session.get('trip_focus')),pending_question=session.get('pending_question') if session.get('trip_focus') else None,
         active_run={k:run[k] for k in ('status','simple','query','requirements') if k in run} if run else None,
         current_plan={k:plan[k] for k in ('summary','base','costs','unknowns','transport') if k in plan} if plan else None)
@@ -30,7 +36,8 @@ def planning_requested(result,session,text):
     if result.planning_action=='resume':return result.intent in ('trip_resume','trip_planning') and bool(trip_memory(session))
     if result.planning_action!='update' or result.intent!='trip_change' or not trip_memory(session):return False
     old=trip_memory(session)
-    changes=result.requirements.model_dump(mode='json',exclude_none=True) if result.requirements else {}
+    from .intake import requirement_updates
+    changes=requirement_updates(result,old)
     return any(old.get(k)!=v for k,v in changes.items()) or any(k in old for k in result.clear_fields)
 
 def recall_reply(session,fields):

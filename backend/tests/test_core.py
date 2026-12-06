@@ -13,7 +13,7 @@ from datetime import datetime, timezone, timedelta
 _test_departure=datetime.now(timezone(timedelta(hours=8))).date()+timedelta(days=1)
 REQ=dict(origin='保定',destination='青岛',departure=str(_test_departure),returning=str(_test_departure+timedelta(days=2)),people=2,rooms=2,budget_cents=200000)
 
-def test_province_as_destination_keeps_trip_editable_without_starting_queries():
+def test_province_destination_auto_recommends_city_and_starts():
     with TestClient(app) as client:
         session_id=client.post('/api/sessions').json()['id']
         url=f'/api/sessions/{session_id}'
@@ -21,20 +21,42 @@ def test_province_as_destination_keeps_trip_editable_without_starting_queries():
         response=client.post(url+'/requirements',json={'values':values})
         assert response.status_code==200
         selected=response.json()
-        assert selected['requirements'] is None and selected['run_id'] is None
+        assert selected['requirements'] is not None and selected['run_id'] is None
+        assert selected['requirements']['destination']=='昆明'
         assert selected['requirements_draft']['budget_cents']==REQ['budget_cents']
         assert selected['trip_card']['message_id']==selected['messages'][-1]['id']
-        assert '昆明、大理或丽江' in selected['messages'][-1]['text']
+        assert '昆明' in selected['messages'][-1]['text'] and '省级区域' in selected['messages'][-1]['text']
         direct=client.post(url+'/runs',json={'requirements':values,'request_id':'province'})
-        assert direct.status_code==422 and '具体的目的地城市' in direct.json()['detail']
-        corrected=client.post(url+'/requirements',json={
-            'values':{'destination':'昆明'},'expected_message_id':selected['messages'][-1]['id'],
-        }).json()
-        assert corrected['requirements']['destination']=='昆明'
-        assert corrected['requirements']['origin']==REQ['origin']
-        run=client.post(url+'/runs',json={'requirements':corrected['requirements'],'request_id':'city'})
-        assert run.status_code==200
-        assert wait(client,run.json()['id'])['status']=='completed'
+        assert direct.status_code==200
+        assert wait(client,direct.json()['id'])['status']=='completed'
+
+
+def test_every_province_level_destination_is_accepted_without_city_prompt():
+    from backend.app.intake import PROVINCES, REGIONS, RECOMMENDED_CITIES
+    expected={name:RECOMMENDED_CITIES[name] for name in [*PROVINCES,*REGIONS.values()]}
+    with TestClient(app) as client:
+        for name,city in sorted(expected.items()):
+            session_id=client.post('/api/sessions').json()['id']
+            url=f'/api/sessions/{session_id}/requirements'
+            response=client.post(url,json={'values':{**REQ,'destination':name}})
+            assert response.status_code==200,name
+            body=response.json()
+            assert body['requirements'] is not None,name
+            assert body['requirements']['destination']==city,name
+            assert '省级区域' in body['messages'][-1]['text'],name
+            assert '请填写具体的目的地城市' not in body['messages'][-1]['text'],name
+
+
+def test_province_recommendation_and_inferred_preferences():
+    from backend.app.intake import province_recommendation, inferred_preferences, trip_location_issue
+    city,note=province_recommendation('河南')
+    assert city=='郑州' and '郑州' in note
+    assert province_recommendation('河南省')[0]=='郑州'
+    assert province_recommendation('新疆维吾尔自治区')[0]=='乌鲁木齐'
+    assert province_recommendation('青岛')==(None,'')
+    assert '出发地' in trip_location_issue('河南',None) and '目的地' in trip_location_issue(None,'河南')
+    rules=inferred_preferences('两个大学生想去玩，多安排一些好看好玩的景点')
+    assert rules==['多安排一些好看好玩的景点']
 
 
 def test_dag_validation():
@@ -74,7 +96,8 @@ def test_end_to_end(scenario):
             assert any(e['event_type']=='task.failed' and e.get('attempt')==1 for e in events)
             assert any(e['event_type']=='task.succeeded' and e.get('attempt')==2 for e in events)
         if scenario=='conflict':
-            assert len(r['plans'])==6
+            assert len(r['plans'])==3
+            assert any(e['event_type']=='repair.stalled' for e in events)
             assert any(e['event_type']=='budget.alternatives_queried' for e in events)
             assert not any(p.get('markdown') for p in r['plans'])
             assert r['question']['planned_total_cents']-r['question']['budget_cents']==48000
@@ -157,14 +180,14 @@ def test_constraints_and_evidence_mismatch():
     with pytest.raises(ValueError): Registry().match(Task(task_id='x',capability='traffic'),[])
 
 @pytest.mark.asyncio
-async def test_non_transient_failure_records_attempt_and_releases_slot():
+async def test_non_transient_failure_degrades_to_unknown_and_releases_slot():
     class Engine:
         async def execute(self,*args): raise RuntimeError('permission failure')
     registry=Registry(); scheduler=Scheduler(Engine(),registry);gate=asyncio.Event();gate.set();events=[];saved=[]
-    with pytest.raises(RuntimeError):
-        await scheduler.run([Task(task_id='weather',capability='weather')],Requirements(**REQ),CONFIG,lambda *a,**k:events.append(a),'failure',gate,lambda:False,lambda *a:saved.append(a))
+    result=await scheduler.run([Task(task_id='weather',capability='weather')],Requirements(**REQ),CONFIG,lambda *a,**k:events.append(a),'failure',gate,lambda:False,lambda *a:saved.append(a))
     assert events[-1][0]=='task.failed'
     assert saved[-1][1]['status']=='failed'
+    assert result[0]['source_type']=='unknown' and result[0]['missing']
     assert not registry.slots['weather'].locked()
 
 
@@ -184,6 +207,16 @@ def test_amap_auth_only_allows_official_endpoint():
     assert ToolConfig(**config).auth_mode=='amap_key'
     for url in ('https://example.com/mcp','https://mcp.amap.com.evil.test/mcp','http://mcp.amap.com/mcp','https://mcp.amap.com/mcp?key=secret'):
         with pytest.raises(ValueError): ToolConfig(**{**config,'url':url})
+    with pytest.raises(ValueError): ToolConfig(**{**config,'credential_env':'MODEL_API_KEY'})
+
+
+def test_custom_tool_credentials_cannot_read_model_or_amap_secrets():
+    from backend.app.contracts import ToolConfig
+    config=dict(id='custom',name='自定义',url='https://example.invalid/mcp',credential_env='',auth_mode='bearer',capabilities=['weather'])
+    for env in ('MODEL_API_KEY','AMAP_API_KEY','RAIL_TOKEN','CUSTOM_TOKEN'):
+        with pytest.raises(ValueError): ToolConfig(**{**config,'credential_env':env})
+    assert ToolConfig(**{**config,'credential_env':'MCP_WEATHER_TOKEN'}).credential_env=='MCP_WEATHER_TOKEN'
+    with pytest.raises(ValueError): ToolConfig(**{**config,'url':'http://169.254.169.254/latest/meta-data'})
 
 @pytest.mark.asyncio
 async def test_amap_key_injected_only_in_transport(monkeypatch):
@@ -230,6 +263,24 @@ async def test_cloud_json_request_for_deepseek(monkeypatch):
     monkeypatch.setenv('MODEL_BASE_URL','https://api.deepseek.com/v1');monkeypatch.setenv('MODEL_NAME','deepseek-flash');monkeypatch.setenv('MODEL_API_KEY','test-not-real');monkeypatch.setenv('MODEL_THINKING','disabled')
     assert await CloudModel().json('返回 JSON',{})=={'ok':True}
     assert seen['thinking']=={'type':'disabled'} and seen['response_format']=={'type':'json_object'}
+
+
+@pytest.mark.asyncio
+async def test_cloud_json_retries_format_only_without_changing_the_trip_data(monkeypatch):
+    import httpx,json
+    from backend.app.adapters import CloudModel
+    real_client=httpx.AsyncClient
+    seen=[]
+    def handle(request):
+        seen.append(json.loads(request.content))
+        content='{"ok":' if len(seen)==1 else '{"ok":true}'
+        return httpx.Response(200,json={'choices':[{'message':{'content':content}}]})
+    monkeypatch.setattr(httpx,'AsyncClient',lambda **kwargs:real_client(transport=httpx.MockTransport(handle),**kwargs))
+    monkeypatch.setenv('MODEL_BASE_URL','https://api.deepseek.com/v1');monkeypatch.setenv('MODEL_NAME','deepseek-flash');monkeypatch.setenv('MODEL_API_KEY','test-not-real')
+    assert await CloudModel().json('返回 JSON',{'trip':'unchanged'})=={'ok':True}
+    assert len(seen)==2
+    assert seen[0]['messages'][1]['content']==seen[1]['messages'][1]['content']
+    assert '只修正 JSON 语法' in seen[1]['messages'][-1]['content']
 
 
 def test_live_default_and_demo_rejected():
@@ -528,6 +579,23 @@ async def test_transient_tool_error_only_retries_once():
     assert any(a[0]=='task.retry_scheduled' for a in events)
 
 
+def test_store_serializes_concurrent_transactions(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from backend.app.store import Store
+    db=Store(tmp_path/'concurrent.sqlite3')
+    db.put('runs',dict(id='run',session_id='session',status='running',requirements={'version':1}))
+    def work(worker):
+        for index in range(25):
+            db.put('sessions',dict(id=f'{worker}-{index}',messages=[]))
+            db.emit('run','test','node','success','ok',worker=worker,index=index)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(work,range(8)))
+    events=db.events('run')
+    assert len(events)==200 and [event['sequence'] for event in events]==list(range(1,201))
+    assert len(db.list('sessions'))==200
+    db.db.close()
+
+
 def test_delete_session_cascades_and_preserves_other_sessions():
     with TestClient(app) as c:
         s=c.post('/api/sessions').json();other=c.post('/api/sessions').json();id=s['id']
@@ -554,7 +622,7 @@ def test_delete_active_session_cancels_job_and_cleans_data():
 def test_detailed_report_tables_and_no_internal_state():
     from backend.app.report import render
     req=Requirements(**REQ);p=fixture_plan(req,1,'normal');md=render(p,validate(p,req,[]),[])
-    assert '| 时间 | 安排 | 交通 / 步行 | 费用 / 预约 | 为什么这样排 |' in md
+    assert '| 时间 | 安排与地点 | 路线与预计耗时 | 提醒 |' in md
     assert '\n| --- |' in md and '## Day 1' in md and '## Day 3' in md
     assert 'estimated_draft' not in md and 'RESOURCE_UNKNOWN' not in md and 'TRANSFER_BUFFER_SHORT' not in md
     assert '房间 × 晚数' in md and '共 4 间夜' in md

@@ -22,3 +22,7 @@ output/
 docs/competition/*.html
 # Raw historical exports are retained locally, not uploaded
 docs/competition/03_相关证明材料/**/*.json
+# Local generated evidence, browser cache and Qoder Sites metadata
+artifacts/
+.playwright-cli/
+.衡行未来.qoder.site

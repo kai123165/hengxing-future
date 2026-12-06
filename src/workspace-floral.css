@@ -1,7 +1,7 @@
 .workspace-scenery{display:none}
 
 @media screen and (min-width:1024px){
- .workspace-root:not([hidden]){height:100dvh;padding:14px;background:#e3ecda;overflow:hidden}
+ .workspace-root:not([hidden]){height:100dvh;background:#e3ecda;overflow:hidden}
  .workspace-scenery{display:block;position:fixed;inset:0;isolation:isolate;overflow:hidden;pointer-events:none;z-index:0;background:#90b2a0}
  .workspace-scenery-landscape{position:absolute;inset:-20px;z-index:-2;background:url('/images/spring-lake.png') center 54%/cover no-repeat;transform:scale(1.025);animation:workspace-lake-drift 38s ease-in-out infinite alternate;will-change:transform;filter:saturate(.64) contrast(.9) brightness(1.05)}
  .workspace-scenery-wash{position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,#eef4e961,#e9f2e640 52%,#eff4e84d)}
@@ -10,7 +10,7 @@
  .workspace-scenery .flower-position-0,.workspace-scenery .flower-position-3{width:245px;bottom:-80px}
  .workspace-scenery.is-still .workspace-scenery-landscape,.workspace-scenery.is-still .landing-flower-position img{animation:none}
 
- .live-app.workspace-floral{position:relative;isolation:isolate;z-index:1;height:100%;border:1px solid #ffffff52;border-radius:20px;box-shadow:0 12px 60px #1b423114;background:#eaf1e626;--border:#527a4a22;--ink:#254737;--ink-secondary:#526d49;backdrop-filter:blur(6px) saturate(.85)}
+ .live-app.workspace-floral{position:relative;isolation:isolate;z-index:1;height:100%;background:#eaf1e626;--border:#527a4a22;--ink:#254737;--ink-secondary:#526d49;backdrop-filter:blur(6px) saturate(.85)}
  .workspace-floral .primary-sidebar{width:212px;background:#f0f5e973;backdrop-filter:blur(24px) saturate(.8);border-right:1px solid #ffffff38;padding-top:28px}
  .workspace-floral .primary-sidebar .brand{margin-bottom:32px}
  .workspace-floral .primary-sidebar .logo-emblem{background:#22664b;box-shadow:0 5px 15px #295e3d20;border-radius:13px}
@@ -86,8 +86,8 @@
  .workspace-floral .execution-visual-tabs{padding:4px;border:1px solid #ffffffe0;background:#f7fcebd9;border-radius:9px;width:max-content;backdrop-filter:blur(20px)}
  .workspace-floral .execution-visual-tabs button{background:transparent;color:#59734c;font-size:12px}
  .workspace-floral .execution-visual-tabs button.active{background:#dcebd1;color:#315b33}
- .workspace-floral .mission-stage{background:#0e211ff2;border-color:#8fb1978c;box-shadow:0 12px 40px #1a382e26;border-radius:14px}
- .workspace-floral .mission-canvas,.workspace-floral-overlay .mission-canvas{max-height:clamp(390px,60vh,680px)}
+ .workspace-floral .lake-stage{background:#fffef9f2;border-color:#ffffffed;box-shadow:0 12px 45px #36593813;border-radius:26px}
+ .workspace-floral .lake-stage .mission-canvas,.workspace-floral-overlay .lake-stage .mission-canvas{max-height:none}
  .workspace-floral .execution-inspection,.workspace-floral .execution-detail-list>button{background:#f7fbedb3;border-color:#ffffff59;backdrop-filter:blur(20px)}
 
  .workspace-floral-overlay{inset:14px;border:1px solid #ffffff9c;border-radius:18px;overflow:hidden;box-shadow:0 15px 60px #183c3436;background:transparent}
@@ -100,17 +100,15 @@
  .workspace-floral-overlay .execution-visual-tabs{width:max-content;background:#f8fcebd9;padding:4px;border:1px solid #ffffffe6;border-radius:9px;backdrop-filter:blur(20px)}
  .workspace-floral-overlay .execution-visual-tabs button{color:#62804f;background:transparent}
  .workspace-floral-overlay .execution-visual-tabs button.active{background:#d9e9cf;color:#305d34}
- .workspace-floral-overlay .mission-stage{background:#0e211ff2;border-color:#8fb1978c;box-shadow:0 12px 40px #183c3438;border-radius:14px}
+ .workspace-floral-overlay .lake-stage{background:#fffef9f2;border-color:#ffffffed;box-shadow:0 12px 45px #36593813;border-radius:26px}
  .workspace-floral-overlay .run-outcome{background:#f2fae8ed;border-color:#d4e4c8;color:#4f743f;backdrop-filter:blur(18px)}
  .workspace-floral-overlay .run-outcome small{color:#6d895a}
- .workspace-floral-overlay .execution-inspection,.workspace-floral-overlay .execution-detail-list>button{background:#102822f5;border-color:#8aaa8880}
+ .workspace-floral-overlay .execution-inspection,.workspace-floral-overlay .execution-detail-list>button{background:#fffff7f5;border-color:#cbdcc0;color:#456541}
  .workspace-floral-overlay button:focus-visible{outline-color:#54835d}
 
  @keyframes workspace-lake-drift{to{transform:scale(1.055) translateY(-.5%)}}
 }
 @media screen and (min-width:1024px) and (max-width:1280px){
- .workspace-root:not([hidden]){padding:10px}
- .live-app.workspace-floral{border-radius:15px}
  .workspace-floral .primary-sidebar{width:188px;padding-inline:11px}
  .workspace-floral .live-history{width:206px;padding-inline:12px}
  .live-app.workspace-floral .messages-container{padding:24px}

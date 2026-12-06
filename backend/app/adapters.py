@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
-from .contracts import Evidence, DOMAINS
+from .contracts import Evidence
 from .store import uid, now
 from .errors import ExecutionError
 from jsonschema import Draft7Validator
@@ -61,15 +61,27 @@ class CloudModel:
             payload['thinking']={'type':os.environ['MODEL_THINKING']}
         async with httpx.AsyncClient(timeout=httpx.Timeout(180,connect=15)) as client:
             from .observations import observe
-            observe('model.started',model=model)
-            try:response=await client.post(base+'/chat/completions',headers={'Authorization':'Bearer '+key},json=payload)
-            except httpx.TimeoutException:raise ExecutionError('MODEL_TIMEOUT','planner') from None
-            if response.is_error: raise RuntimeError('MODEL_HTTP_'+str(response.status_code))
-            try:
-                body=response.json()
-                observe('model.finished',model=model,usage=body.get('usage'))
-                return parse_model_json(body['choices'][0]['message']['content'])
-            except (KeyError,ValueError,IndexError,TypeError): raise RuntimeError('MODEL_INVALID_JSON') from None
+            from time import perf_counter
+            request_id=uid()
+            for attempt in range(2):
+                started=perf_counter()
+                observe('model.started',model=model,request_id=request_id,attempt=attempt+1,
+                        input_characters=sum(len(m['content']) for m in payload['messages']),requested_max_tokens=payload['max_tokens'])
+                try:response=await client.post(base+'/chat/completions',headers={'Authorization':'Bearer '+key},json=payload)
+                except httpx.TimeoutException:raise ExecutionError('MODEL_TIMEOUT','planner') from None
+                if response.is_error: raise RuntimeError('MODEL_HTTP_'+str(response.status_code))
+                try:
+                    body=response.json()
+                    observe('model.finished',model=model,request_id=request_id,attempt=attempt+1,
+                            elapsed_seconds=round(perf_counter()-started,3),usage=body.get('usage'))
+                    return parse_model_json(body['choices'][0]['message']['content'])
+                except (KeyError,ValueError,IndexError,TypeError):
+                    if attempt: raise RuntimeError('MODEL_INVALID_JSON') from None
+                    observe('model.format_retrying',model=model,request_id=request_id,attempt=attempt+1)
+                    payload['messages'].append({'role':'user','content':
+                        '上一次返回不是合法 JSON。保持上一次回答中的全部事实、活动、时刻、金额、顺序和结论不变，'
+                        '只修正 JSON 语法后重新输出完整 JSON；不要增删或改写行程内容。'})
+            raise RuntimeError('MODEL_INVALID_JSON')
 
 class SafeMCPLog(logging.Filter):
     def filter(self,record):
@@ -112,7 +124,10 @@ async def connect(config):
         if url!='https://mcp.amap.com/mcp': raise RuntimeError('INVALID_AMAP_ENDPOINT')
         if not secret: raise RuntimeError('AMAP_KEY_NOT_CONFIGURED')
         url+='?'+urlencode({'key':secret})
-    elif secret: headers={'Authorization':'Bearer '+secret}
+    elif secret:
+        if not re.fullmatch(r'(?:MCP|TOOL)_[A-Z0-9_]+',config.get('credential_env','')):
+            raise RuntimeError('UNSAFE_CREDENTIAL_ENV')
+        headers={'Authorization':'Bearer '+secret}
     # SDK info logs include full request URLs; do not log credential-bearing URLs.
     logging.getLogger('httpx').setLevel(logging.WARNING)
     logging.getLogger('httpcore').setLevel(logging.WARNING)
@@ -128,10 +143,11 @@ async def discover(config):
 
 # Internal domain permissions are independent from MCP service-wide authorizations.
 DOMAIN_TOOLS={
+ 'rental':{'amap-official':{'maps_around_search','maps_text_search','maps_search_detail','maps_direction_walking','maps_direction_transit_integrated','maps_direction_driving'}},
  'traffic':{'railway-12306':{'get-current-date','get-stations-code-in-city','get-station-code-of-citys','get-station-code-by-names','get-station-by-telecode','get-tickets','get-interline-tickets','get-train-route-stations'},'amap-official':{'maps_geo','maps_regeocode','maps_search_detail','maps_direction_driving','maps_direction_walking','maps_direction_transit_integrated','maps_distance','maps_text_search'}},
  'hotel':{'amap-official':{'maps_text_search','maps_around_search','maps_search_detail','maps_geo'}},
  'weather':{'amap-official':{'maps_weather'}},
- 'spots':{'amap-official':{'maps_text_search','maps_around_search','maps_search_detail','maps_geo'}},
+ 'spots':{'amap-official':{'maps_text_search','maps_around_search','maps_search_detail','maps_geo','maps_regeocode'}},
  'food':{'amap-official':{'maps_text_search','maps_around_search','maps_search_detail','maps_geo'}},
 }
 ROLE_TASK={
@@ -142,9 +158,14 @@ ROLE_TASK={
  'food':'根据用户饮食偏好查询目的地餐饮候选与位置，缺消费金额和营业确认时标记未知。',
 }
 
+def tool_capability(domain):
+    return 'traffic' if domain == 'rental' else domain
+
+
 def tool_catalog(domain,configs):
     catalog=[]
     for c in configs:
+        if domain=='rental' and c['id']!='amap-official':continue
         scope=DOMAIN_TOOLS.get(domain,{}).get(c['id'])
         for t in c['discovered']:
             if t['name'] in c['allowed_tools'] and (scope is None or t['name'] in scope):
@@ -167,14 +188,25 @@ class ToolGateway:
         self.model=model;self.provider_slots={}
     async def call(self, configs, call, emit, domain):
         config=next(c for c in configs if c['id']==call['service'])
-        emit('tool.started',domain,'running','调用授权只读工具 '+call['name'],tool=call['name'])
-        slot=self.provider_slots.setdefault(config['id'],asyncio.Semaphore(1))
-        async with slot:
-            async with connect(config) as session:
-                result=await session.call_tool(call['name'],arguments=call['arguments'])
+        async def request():
+            from time import perf_counter
+            started=perf_counter()
+            emit('tool.started',domain,'running','调用授权只读工具 '+call['name'],tool=call['name'])
+            slot=self.provider_slots.setdefault(config['id'],asyncio.Semaphore(3))
+            async with slot:
+                from .tool_sessions import current_sessions
+                sessions=current_sessions.get()
+                if sessions is None:
+                    async with connect(config) as session:
+                        result=await session.call_tool(call['name'],arguments=call['arguments'])
+                else:
+                    result=await sessions.call(config,call,connect)
                 check_tool_result(result)
-        emit('tool.finished',domain,'running','工具返回，保留原始证据',tool=call['name'])
-        return result
+            emit('tool.finished',domain,'running','工具返回，保留原始证据',tool=call['name'],elapsed_seconds=round(perf_counter()-started,3))
+            return result
+        from .planning_runtime import current_runtime
+        runtime=current_runtime.get()
+        return await runtime.tool(config,call,request,domain) if runtime else await request()
     async def execute(self, assignment, req, emit):
         from .platform import agent_scope
         with agent_scope(assignment.get('agent_config')):
@@ -182,14 +214,15 @@ class ToolGateway:
 
     async def hotel_details(self, results, failures, catalog, configs, emit):
         if not any(t['service']=='amap-official' and t['name']=='maps_search_detail' for t in catalog):return
-        from .hotel_data import detail_ids,has_price
-        priced=sum(has_price(r['result']) for r in results if r.get('tool')=='maps_search_detail')
-        for poi in detail_ids(results):
-            if priced>=3:break
+        from .hotel_data import detail_ids,has_price,price_references
+        references=price_references([{'id':'current-hotel-query','source_type':'real','values':{'responses':results}}])
+        priced=sum(r['price_status']=='reference_only' for r in references)
+        candidates=detail_ids(results,limit=10)
+
+        async def fetch(poi):
             detail={'service':'amap-official','name':'maps_search_detail','arguments':{'id':poi}}
             validate_calls({'calls':[detail]},catalog)
             try:
-                await asyncio.sleep(1.1)
                 try:
                     result=await self.call(configs,detail,emit,'hotel')
                 except Exception as error:
@@ -199,22 +232,47 @@ class ToolGateway:
                     await asyncio.sleep(2)
                     result=await self.call(configs,detail,emit,'hotel')
                 raw=result.model_dump(mode='json')
+                return detail,raw,None
+            except Exception as error:
+                from .errors import describe
+                return detail,None,describe(error)
+
+        stop=False
+        while candidates and priced<3 and not stop:
+            size=min(3-priced,len(candidates))
+            batch=candidates[:size]
+            candidates=candidates[size:]
+            checked=await asyncio.gather(*(fetch(poi) for poi in batch))
+            for detail,raw,info in checked:
+                if info:
+                    failures.append({'code':info['code'],'tool':detail['name'],'detail':info['message']})
+                    emit('tool.failed','hotel','running','酒店详情未查询完整，保留列表候选和未知价格',tool=detail['name'],error_code=info['code'])
+                    stop=stop or info['code'] in ('TOOL_AUTH_FAILED','TOOL_QUOTA_EXCEEDED','TOOL_RATE_LIMIT')
+                    continue
                 results.append({'service':detail['service'],'tool':detail['name'],'arguments':detail['arguments'],'result':raw})
                 found=has_price(raw);priced+=found
                 emit('hotel.price_checked','hotel','running',
                      '已取得一家有价格参考的酒店，继续比较其他候选' if found else '该酒店价格为空，继续补查其他候选',
-                     poi_id=poi,priced_candidates=priced)
-            except Exception as error:
-                from .errors import describe
-                info=describe(error);failures.append({'code':info['code'],'tool':detail['name'],'detail':info['message']})
-                emit('tool.failed','hotel','running','酒店详情未查询完整，保留列表候选和未知价格',tool=detail['name'],error_code=info['code'])
-                if info['code'] in ('TOOL_AUTH_FAILED','TOOL_QUOTA_EXCEEDED','TOOL_RATE_LIMIT'):break
+                     poi_id=detail['arguments']['id'],priced_candidates=priced)
         if not priced:
             emit('hotel.prices_missing','hotel','running','已补查其他酒店，当前返回数据仍无价格字段；保留候选，不填固定房价')
 
     async def _execute(self, assignment, req, emit):
         domain=assignment['capability'];configs=assignment['tools'];catalog=tool_catalog(domain,configs)
+        if domain=='knowledge':
+            from .knowledge import knowledge_evidence
+            place=getattr(req,'destination_location',None)
+            destination=place.city if place else getattr(req,'destination','')
+            evidence=knowledge_evidence(destination)
+            records=evidence.values['knowledge']['records']
+            emit('knowledge.retrieved','knowledge','success',
+                 f'本地知识库命中 {len(records)} 条城市资料' if records else '本地知识库未收录该目的地，保留未知',
+                 evidence_id=evidence.id,record_ids=[record['id'] for record in records])
+            return evidence
         if not catalog: raise ExecutionError('NO_AUTHORIZED_TOOL',domain,assignment['task_id'])
+        if domain=='rental':
+            from .rental import query_stores
+            return await query_stores(self, assignment, req, catalog, emit)
         if assignment['inputs'].get('kind')=='service_query':
             from .queries import execute_query
             evidence=await execute_query(self,assignment,emit)
@@ -262,32 +320,27 @@ class ToolGateway:
                     emit('task.plan_correcting',domain,'running','工具计划未通过校验，正在自动校正',phase='analysis',error_code=code,task_id=assignment['task_id'])
                     data['correction']={'code':code,'instruction':'从给定工具目录重新选择 1—4 个调用，使用准确 service/name 和合法 arguments。查询不到实时价格时仍可查询地点候选，缺失字段留给主智能体披露。'}
         results=[];failures=[]
-        for call in calls:
+        async def query(call):
             config=next(c for c in configs if c['id']==call['service'])
-            emit('tool.started',domain,'running','调用授权只读工具 '+call['name'],tool=call['name'])
             raw_result=None
             try:
-                slot=self.provider_slots.setdefault(config['id'],asyncio.Semaphore(1))
-                async with slot:
-                    try:
-                        async with connect(config) as session:
-                            raw_result=await session.call_tool(call['name'],arguments=call['arguments'])
-                            check_tool_result(raw_result)
-                    finally:
-                        if config['id']=='amap-official':await asyncio.sleep(.3)
-                result=raw_result
+                try:
+                    raw_result=await self.call(configs,call,emit,domain)
+                finally:
+                    if config['id']=='amap-official':await asyncio.sleep(.3)
             except Exception as error:
                 from .errors import describe
                 info=describe(error)
                 code=info['code'] if info['code']!='EXECUTION_FAILED' else 'TOOL_CONNECTION_FAILED'
                 detail=safe_tool_detail(raw_result) if raw_result is not None else info['message']
                 failure={'code':code,'tool':call['name'],'detail':detail}
-                failures.append(failure)
                 emit('tool.failed',domain,'running','部分查询失败，保留已有证据并继续其他查询',tool=call['name'],error_code=code,payload=failure)
-                if code in ('TOOL_AUTH_FAILED','TOOL_QUOTA_EXCEEDED'):break
-                continue
-            results.append({'service':call['service'],'tool':call['name'],'arguments':call['arguments'],'result':result.model_dump(mode='json')})
-            emit('tool.finished',domain,'running','工具返回，保留原始证据',tool=call['name'])
+                return None,failure
+            return {'service':call['service'],'tool':call['name'],'arguments':call['arguments'],'result':raw_result.model_dump(mode='json')},None
+        from .planning_runtime import ordered_parallel
+        for result,failure in await ordered_parallel(calls,query):
+            if result:results.append(result)
+            if failure:failures.append(failure)
         if domain=='hotel':await self.hotel_details(results,failures,catalog,configs,emit)
         if not results:
             failure=failures[0] if failures else {'code':'TOOL_RETURNED_ERROR','tool':None}

@@ -103,6 +103,8 @@ def validate(plan: Plan, req: Requirements, evidence: list[Evidence]):
             if a.driving_journey_id:issue('RAIL_DRIVING_MIXED','fail','公共交通方案包含城际自驾活动')
             if a.rail_segment_id:
                 if a.rail_segment_id not in known_legs:issue('RAIL_SEGMENT_UNKNOWN','fail',a.id)
+                elif a.rail_segment_id not in required_legs:
+                    issue('RAIL_SEGMENT_NOT_RECOMMENDED','fail',f'{a.id} 属于未通过本次铁路筛选的候选车段，不能列入实际日程。')
                 if a.rail_segment_id in scheduled:issue('RAIL_SEGMENT_DUPLICATE','fail',a.id)
                 scheduled[a.rail_segment_id]=a
         for id,leg in required_legs.items():
@@ -129,6 +131,9 @@ def validate(plan: Plan, req: Requirements, evidence: list[Evidence]):
     covered={a.start.date()+timedelta(days=i) for a in activities
              for i in range(max(0,(a.end.date()-a.start.date()).days)+1)}
     if len(covered)!=(req.returning-req.departure).days+1: issue('DAY_MISSING','fail','未覆盖全部出行日期')
+    from .itinerary_policy import content_quality
+    itinerary_quality=content_quality(plan,req)
+    issues.extend(itinerary_quality['issues'])
     from .weather_risk import validate_weather
     weather=validate_weather(plan,req,evidence)
     issues.extend(weather['issues'])
@@ -157,10 +162,14 @@ def validate(plan: Plan, req: Requirements, evidence: list[Evidence]):
                 issue('SCHEDULE_LOCATION_WINDOW','fail',f'「{a.title}」超出实际抵达至离开该城市的可用时段')
     if plan.time_skeleton.get('partial'):
         issue('SCHEDULE_PARTIAL','unknown','保留已求解的'+('城际自驾路线' if req.transport_mode=='driving' else '车次')+'与活动；缺少接驳或资源依据的事项另列待落实，不提供虚构时间。')
+    if req.rental_car:
+        issue('RENTAL_COST_UNKNOWN','unknown','租金、库存及取还车条件需确认；当前已知费用小计不能作为含租车的全程总价。')
     status='fail' if any(i['status']=='fail' for i in issues) else 'unknown' if issues else 'pass'
     report = dict(status=status,issues=issues,total_cents=total,remaining_cents=req.budget_cents-total,plan_version=plan.version,weather=weather)
+    report['itinerary_quality']=itinerary_quality
     if pricing is not None:report['budget_sources'] = pricing
-    return report
+    from .acceptance import attach
+    return attach(plan, req, report)
 
 
 

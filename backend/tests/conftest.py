@@ -30,6 +30,8 @@ def isolate_external_services(monkeypatch,request):
     async def plan(req,evidence,version,previous=None,diagnostic=None):return fixture_plan(req,version,scenario)
     monkeypatch.setattr(main.coordinator.supervisor,'dag',dag)
     monkeypatch.setattr(main.coordinator.supervisor,'plan',plan)
+    async def write_roadbook(plan,evidence,validation):return plan
+    monkeypatch.setattr(main.coordinator.supervisor,'write_roadbook',write_roadbook)
     async def execute(assignment,req,emit):
         await asyncio.sleep(.03)
         if scenario=='repair' and assignment['capability']=='traffic' and assignment['attempt']==1: raise TimeoutError('test failure')

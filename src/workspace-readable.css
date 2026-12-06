@@ -1,0 +1,103 @@
+.live-app {
+  font-size: 16px;
+  --work-text: #294739;
+  --work-muted: #4d6657;
+}
+.live-app .primary-sidebar { overflow-y: auto; }
+.live-app .primary-sidebar nav > button,
+.live-app .primary,
+.live-app .secondary,
+.live-app .new-chat { font-size: 15px; }
+.live-app .primary-sidebar nav > button { line-height: 1.45; }
+.live-app .workspace-label,
+.live-app .history-caption,
+.live-app .history-bottom,
+.live-app .session-row .session-item small,
+.live-app .mock-badge,
+.live-app .message-time {
+  font-size: 12px;
+  color: var(--work-muted);
+}
+.live-app .site-header > div,
+.live-app .site-header b,
+.live-app .chat-topbar > b,
+.live-app .session-row .session-item b,
+.live-app .session-search input,
+.live-app .chat-topbar-actions button { font-size: 14px; }
+.live-app .session-row .session-item b { color: var(--work-text); }
+.live-app .session-search input::placeholder { color: var(--work-muted); }
+
+.live-app .message-text,
+.live-app .chat-markdown { font-size: 16px; color: var(--work-text); line-height: 1.75; }
+.live-app .message-name,
+.live-app .chat-markdown table,
+.live-app .feature-heading p { font-size: 14px; }
+.live-app .welcome-screen > p { font-size: 16px; }
+.live-app .composer textarea {
+  font-size: 17px;
+  color: var(--work-text);
+  line-height: 1.65;
+}
+.live-app .composer textarea::placeholder { color: var(--work-muted); }
+.live-app .composer-help,
+.live-app .voice-disclosure { font-size: 12px; color: var(--work-muted); }
+.live-app .send-button,
+.live-app .voice-button { width: 42px; height: 42px; flex: 0 0 42px; }
+
+.live-app .trip-choice-heading h3 { font-size: 24px; line-height: 1.3; }
+.live-app .trip-choice-route { font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+.live-app .trip-choice-card p,
+.live-app .trip-choice-group legend,
+.live-app .trip-choice-card .live-form label { font-size: 14px; color: var(--work-text); }
+.live-app .trip-choice-card .live-form input,
+.live-app .trip-choice-number input { font-size: 16px; color: var(--work-text); min-height: 42px; }
+.live-app .trip-choice-card input::placeholder { color: var(--work-muted); }
+.live-app .trip-choice-options > button {
+  font-size: 15px;
+  line-height: 1.4;
+  min-height: 44px;
+  color: var(--work-text);
+}
+.live-app .trip-choice-options > button small,
+.live-app .trip-choice-number small,
+.live-app .trip-choice-known { font-size: 12px; color: var(--work-muted); }
+.live-app .trip-choice-custom,
+.live-app .trip-choice-number label,
+.live-app .trip-choice-summary span { font-size: 13px; color: var(--work-muted); }
+.live-app .trip-choice-summary b,
+.live-app .trip-choice-actions button { font-size: 15px; }
+.live-app .trip-choice-card .trip-choice-hint { font-size: 13px !important; color: var(--work-muted) !important; }
+
+@media screen and (min-width: 1024px) {
+  .live-app.workspace-floral .primary-sidebar { background: #f0f6eddd; }
+  .live-app.workspace-floral .live-history { background: #f0f6edd6; }
+  .live-app.workspace-floral .site-header { background: #f0f6edc7; }
+  .live-app.workspace-floral .chat-topbar { background: #f0f6eda6; }
+  .live-app.workspace-floral .trip-choice-card {
+    background: linear-gradient(135deg, #fbfdf7f5, #eef5ebe8);
+    border-color: #f8fff3d9;
+  }
+  .live-app.workspace-floral .message.assistant .message-body,
+  .live-app.workspace-floral .composer {
+    background: linear-gradient(135deg, #fbfdf7f0, #eef5ebdd);
+  }
+  .live-app.workspace-floral .trip-choice-card input { background: #ffffffe6; }
+}
+@media screen and (min-width: 1281px) {
+  .live-app.workspace-floral .primary-sidebar { width: 228px; }
+  .live-app.workspace-floral .live-history { width: 246px; }
+  .live-app.workspace-floral .messages-container,
+  .live-app.workspace-floral .composer-area { max-width: 1160px; }
+  .live-app .trip-choice-travel {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 20px;
+    align-items: start;
+  }
+}
+@media (max-width: 650px) {
+  .live-app .trip-choice-heading h3 { font-size: 21px; }
+  .live-app .trip-choice-options > button { font-size: 14px; }
+  .live-app .live-mobile-nav,
+  .live-app .live-session-picker { font-size: 14px; }
+}

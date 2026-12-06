@@ -6,7 +6,7 @@ from ortools.sat.python import cp_model
 
 from backend.app.contracts import Requirements, VisitWindow, Cost, RailSegment, RailJourney
 from backend.app.planning_solver import (TravelArc, calculate_budget, computation_issues,
-                                          solve_itinerary)
+                                         schedule_digest, solve_itinerary)
 from backend.app.validator import validate
 from backend.tests.fixtures import fixture_plan
 from backend.tests.test_core import REQ
@@ -26,6 +26,40 @@ def sample():
 
 def clock(req,hour,minute=0):
     return datetime.fromisoformat(f'{req.departure}T{hour:02}:{minute:02}:00+08:00')
+
+
+@pytest.mark.parametrize('mode',['rail','driving'])
+def test_administrative_blocks_never_enter_solver_even_when_marked_mandatory(mode):
+    from backend.app.journey_time import normalize
+    from backend.app.conflicts import explain_issue
+    req,plan=sample()
+    req.transport_mode=mode
+    for index,title in enumerate(['抵达酒店停车并办理入住或寄存行李','退房并取行李','进站安检候车','下车出站']):
+        item=plan.activities[0].model_copy(update={
+            'id':f'routine-{index}','title':title,'start':clock(req,1),'end':clock(req,2),
+            'optional':False,'fixed_time':True,'min_duration_minutes':1200})
+        plan.activities.append(item)
+    plan.deferred_activities=[plan.activities[-1].model_copy(update={'id':'old-deferred'})]
+    plan.time_skeleton={'partial':True,'pending_actions':[{'id':'old-deferred','title':'下车出站'}]}
+    before=plan.model_dump_json()
+    cleaned=normalize(plan,req)
+    assert cleaned.model_dump_json()==normalize(cleaned,req).model_dump_json()
+    result=solve_itinerary(plan,req)
+    assert result.computation['status']=='OPTIMAL'
+    assert all(not a.id.startswith('routine-') for a in result.activities)
+    assert not computation_issues(result)
+    assert before==plan.model_dump_json()
+    issue={'code':'SCHEDULE_INFEASIBLE','detail':'必须保留寄存行李；需要保留当日安排'}
+    explanation=explain_issue(issue,result.model_dump(mode='json'),req.model_dump(mode='json'),{})
+    assert '寄存行李' not in explanation and '需要保留当日安排' not in explanation
+
+
+def test_deterministic_search_budget_reproduces_the_same_schedule():
+    req,plan=sample()
+    first=solve_itinerary(plan,req,deterministic_time_limit=10)
+    second=solve_itinerary(plan,req,deterministic_time_limit=10)
+    assert first.computation['status']==second.computation['status']=='OPTIMAL'
+    assert schedule_digest(first)==schedule_digest(second)
 
 
 def test_reorders_visits_to_fit_opening_windows_and_uses_correct_direction():
@@ -63,14 +97,12 @@ def test_backward_train_math_checkout_transfer_and_entry():
     entry.title='进站安检候车';entry.location='车站';entry.min_duration_minutes=30
     entry.start,entry.end=clock(req,13,45),clock(req,14,15)
     p.activities=[checkout,transfer,entry,train,*p.activities[3:]]
-    q=solve_itinerary(p,req,[TravelArc(checkout.id,transfer.id,65,origin='酒店',destination='车站'),
-                              TravelArc(transfer.id,entry.id,0),TravelArc(entry.id,train.id,0)])
+    q=solve_itinerary(p,req,[TravelArc(transfer.id,train.id,0)])
     items={a.id:a for a in q.activities}
     assert q.computation['status']=='OPTIMAL'
-    assert items[checkout.id].end<=clock(req,12,40)
+    assert checkout.id not in items and entry.id not in items
     assert items[transfer.id].end-items[transfer.id].start>=timedelta(minutes=65)
-    assert items[transfer.id].end<=items[entry.id].start
-    assert items[entry.id].end<=clock(req,14,15)
+    assert items[transfer.id].end<=clock(req,14,15)
     assert items['train'].start==clock(req,14,15)
 
 
@@ -137,6 +169,21 @@ def test_optional_ticket_removal_has_exact_saving_and_keeps_required_visit():
     assert mandatory.id in {a.id for a in q.activities}
     assert 'optional-ticket' not in {c.id for c in q.costs}
     assert q.computation['budget']['total_cents']==200000
+
+
+def test_affordable_paid_visit_is_not_deleted_to_minimize_spending():
+    req,p=sample()
+    visit=p.activities[1];visit.optional=True
+    p.budget_preflight={'version':1}
+    req.budget_cents=500000;p.requirements=req
+    p.costs.append(Cost(id='affordable-ticket',label='景点门票',unit_cents=5000,
+        category='tickets',basis='person',quantity=req.people,reliability='real',
+        activity_ids=[visit.id],evidence_ids=['ticket']))
+    routes=[TravelArc(a.id,b.id,10) for a in p.activities for b in p.activities if a.id!=b.id and a.start.date()==b.start.date()]
+    q=solve_itinerary(p,req,routes)
+    assert q.computation['status'] in ('OPTIMAL','FEASIBLE')
+    assert visit.id in {a.id for a in q.activities}
+    assert 'affordable-ticket' in {c.id for c in q.costs}
     assert all(c.unit_cents==next(old.unit_cents for old in p.costs if old.id==c.id) for c in q.costs)
 
 
@@ -195,9 +242,9 @@ def test_interchange_is_between_verified_segments_even_when_old_time_is_wrong():
     b.location='错误旧地点';b.includes_transfer=True;b.transfer_minutes=None;b.min_duration_minutes=None
     q=solve_itinerary(p,req)
     assert q.computation['status']=='OPTIMAL'
-    wait=next(x for x in q.activities if x.id==b.id)
-    assert first.arrival<=wait.start<wait.end<=second.departure
-    assert wait.location=='中转站' and wait.transfer_minutes==0
+    assert all(x.id!=b.id for x in q.activities)
+    trains={x.rail_segment_id:x for x in q.activities if x.rail_segment_id}
+    assert trains[first.id].end==first.arrival and trains[second.id].start==second.departure
     assert not computation_issues(q)
 
 

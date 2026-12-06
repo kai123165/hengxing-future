@@ -249,7 +249,8 @@ def apply_budget(plan, req, preflight):
 
 def is_lodging(activity):
     return bool(re.search(r'入住|退房|住宿', activity.title) or
-                (re.search(r'取.*行李|寄存.*行李', activity.title) and re.search(r'酒店|宾馆|客栈|住宿|旅馆', activity.location)))
+                (re.search(r'取.*行李|寄存.*行李|休息|休整|午休|睡觉|过夜', activity.title) and
+                 re.search(r'酒店|宾馆|客栈|住宿|旅馆|民宿', activity.location)))
 
 
 def is_visit(activity):

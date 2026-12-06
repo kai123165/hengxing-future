@@ -1,9 +1,12 @@
+import re
 from datetime import date, datetime
 from datetime import date as CalendarDate
 from typing import Literal
 from pydantic import BaseModel, Field, model_validator, field_validator
 
 DOMAINS = ('traffic', 'hotel', 'weather', 'spots', 'food')
+CAPABILITIES = (*DOMAINS, 'knowledge')
+TaskCapability = Literal['traffic','hotel','weather','spots','food','knowledge','rental']
 
 class DestinationLocation(BaseModel):
     input_name: str
@@ -24,11 +27,13 @@ class Requirements(BaseModel):
     destination: str = Field(min_length=1)
     destination_location: DestinationLocation | None = None
     transport_mode: Literal['rail','driving'] = 'rail'
+    rental_car: bool = False
     departure: date
     returning: date
     people: int = Field(ge=1, le=10)
     rooms: int = Field(ge=1, le=10)
     budget_cents: int = Field(gt=0, le=100000000)
+    budget_policy: Literal['reference', 'strict'] = 'reference'
     preferences: list[str] = []
     hard_constraints: list[str] = []
     source_message_ids: list[str] = []
@@ -50,10 +55,11 @@ class Requirements(BaseModel):
 
 class Task(BaseModel):
     task_id: str = Field(pattern=r'^[a-zA-Z0-9_-]{1,200}$')
-    capability: Literal['traffic','hotel','weather','spots','food']
+    capability: TaskCapability
     inputs: dict = {}
     dependencies: list[str] = []
     priority: int = 0
+    estimated_duration_seconds: float | None = Field(default=None, ge=0, le=3600)
     requirement_version: int = 1
     dag_revision: int = 1
     publish_result: bool = True
@@ -117,6 +123,7 @@ class Activity(BaseModel):
     rail_segment_id: str | None = None
     driving_journey_id: str | None = None
     fixed_time: bool = False
+    constraint_source: Literal['legacy','model','user','tool'] = 'legacy'
     time_label: str = ''
     includes_transfer: bool = False
     origin_location: str = ''
@@ -129,7 +136,7 @@ class Activity(BaseModel):
     transfer_reliability: Literal['real','estimate','unknown'] = 'unknown'
     weather_exposure: Literal['indoor','outdoor','transit','unknown'] = 'unknown'
     weather_precautions: list[str] = []
-    min_duration_minutes: int | None = Field(default=None, ge=1, le=1440)
+    min_duration_minutes: int | None = Field(default=None, ge=0, le=1440)
     visit_windows: list[VisitWindow] = []
     transfer_before_start: bool = False
     place_reference: PlaceReference | None = None
@@ -240,6 +247,8 @@ class Plan(BaseModel):
     driving_journeys: list[DrivingJourney] = []
     driving_query_notes: list[str] = []
     deferred_activities: list[Activity] = []
+    candidate_activities: list[Activity] = []
+    candidate_costs: list[Cost] = []
     computation: dict = {}
     budget_preflight: dict = {}
     time_skeleton: dict = {}
@@ -263,8 +272,15 @@ class ToolConfig(BaseModel):
         u=urlparse(self.url)
         if u.scheme not in ('http','https') or not u.hostname or u.username or u.password or u.query:
             raise ValueError('请使用不含凭据及查询参数的 HTTP(S) Streamable MCP 地址')
-        if self.auth_mode=='amap_key' and (u.scheme,u.hostname,u.path,u.port)!=('https','mcp.amap.com','/mcp',None):
-            raise ValueError('高德 Key 仅允许发送至官方 https://mcp.amap.com/mcp')
+        if u.hostname.lower() in ('169.254.169.254','100.100.100.200','metadata.google.internal','metadata.google.internal.'):
+            raise ValueError('不允许连接云主机元数据地址')
+        if self.auth_mode=='amap_key':
+            if (u.scheme,u.hostname,u.path,u.port)!=('https','mcp.amap.com','/mcp',None):
+                raise ValueError('高德 Key 仅允许发送至官方 https://mcp.amap.com/mcp')
+            if not re.fullmatch(r'AMAP_[A-Z0-9_]+',self.credential_env):
+                raise ValueError('高德官方服务只允许读取 AMAP_ 开头的环境变量')
+        elif self.credential_env and not re.fullmatch(r'(?:MCP|TOOL)_[A-Z0-9_]+',self.credential_env):
+            raise ValueError('自定义 MCP 凭据变量必须以 MCP_ 或 TOOL_ 开头，避免读取模型或地图密钥')
         return self
 
 
@@ -307,11 +323,13 @@ class RequirementsDraft(BaseModel):
     origin: str | None = None
     destination: str | None = None
     transport_mode: Literal['rail','driving'] | None = None
+    rental_car: bool | None = None
     departure: CalendarDate | None = None
     returning: CalendarDate | None = None
     people: int | None = Field(default=None, ge=1, le=10)
     rooms: int | None = Field(default=None, ge=1, le=10)
     budget_cents: int | None = Field(default=None, gt=0, le=100000000)
+    budget_policy: Literal['reference', 'strict'] | None = None
     preferences: list[str] | None = None
     hard_constraints: list[str] | None = None
 
@@ -322,6 +340,15 @@ class RequirementsDraft(BaseModel):
             value=value.strip()
             if value in ('','未知','待定','未确定'): return None
         return value
+
+class UnderstandingItem(BaseModel):
+    kind: Literal['explicit', 'inferred'] = 'explicit'
+    topic: Literal['photo', 'pace', 'content', 'budget', 'time', 'other'] = 'other'
+    basis: str = Field(default='', max_length=120)
+    reading: str = Field(min_length=1, max_length=200)
+    effect: str = Field(default='', max_length=240)
+    confidence: Literal['high', 'medium', 'low'] = 'medium'
+
 
 class RouteDecision(BaseModel):
     intent: Literal['chat','greeting','simple_query','trip_planning','trip_change','trip_resume','trip_question','conflict_question','cancel_planning','run_status_query','needs_clarification','out_of_scope']
@@ -334,6 +361,11 @@ class RouteDecision(BaseModel):
     query_form: TrainQueryDraft | None = None
     requirements: RequirementsDraft | None = None
     clear_fields: list[Literal['departure','returning','people','rooms','budget_cents']] = []
+    remove_preferences: list[str] = []
+    remove_constraints: list[str] = []
+    requirement_evidence: dict[str, str] = {}
+    trip_clarification: str = Field(default='', max_length=400)
+    understanding: list[UnderstandingItem] = []
 
     @model_validator(mode='before')
     @classmethod
@@ -343,8 +375,13 @@ class RouteDecision(BaseModel):
         if value.get('intent') not in ('trip_planning','trip_change','trip_resume','needs_clarification'):
             value['requirements']=None
             value['clear_fields']=[]
+            value['remove_preferences']=[]
+            value['remove_constraints']=[]
+            value['requirement_evidence']={}
+            value['trip_clarification']=''
             value['planning_action']='none'
             value['planning_evidence']=''
+            value['understanding']=[]
         if value.get('intent')!='simple_query': value['query']=None
         if value.get('intent')!='simple_query': value['query_form']=None
         if value.get('query_clarification') is None: value['query_clarification']=''

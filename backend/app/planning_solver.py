@@ -10,7 +10,7 @@ from ortools.sat.python import cp_model
 
 from .contracts import Plan, Requirements, TransportLeg
 from .quality import required_activity
-from .timing import PLANNED_LOGISTICS, STATION_ENTRY, movable_logistics, temporal_anchor, align_rail_waits, rail_waits
+from .timing import PLANNED_LOGISTICS, STATION_ENTRY, movable_logistics, temporal_anchor, align_rail_waits, rail_waits, boarding_links, alighting_links
 from .validator import cost_quantity
 
 ENGINE = 'ortools-cp-sat'
@@ -83,9 +83,11 @@ def observed_arcs(plan):
 
 
 def _service_duration(activity):
+    from .timing import pure_transfer
     old = max(1, math.ceil((activity.end - activity.start).total_seconds() / 60))
     if temporal_anchor(activity):
         return old, old
+    if pure_transfer(activity) and activity.constraint_source=='model':return 1,1
     # Separate venue time from travel already included in an old display block.
     included = not activity.transfer_before_start
     desired = max(1, old - ((activity.transfer_minutes or 0) + activity.buffer_minutes if included else 0))
@@ -120,15 +122,18 @@ def _disconnected_required(days,arcs,req):
     return disconnected
 
 
-def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0):
+def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0,
+                    deterministic_time_limit=None, preserved_slots=None):
     """Search original-day orders; another day/place is an explicit agent replan.
 
-    First try the user's budget, then their permitted 400-yuan excess. If neither
+    First try the user's budget, then the configured reference allowance. If neither
     can be met, still return a valid time arrangement and a request for alternatives.
     UNKNOWN is a search limit, never a proof of infeasibility.
     """
     from .journey_time import normalize,bounds,nearby_arcs,meal_kind
-    original = normalize(plan,req)
+    preserved_slots = preserved_slots or {}
+    from .planning_candidates import planning_view,remember_candidates
+    original = normalize(planning_view(plan),req)
     align_rail_waits(original)
     arcs = observed_arcs(original)
     if original.time_skeleton:routes=nearby_arcs(original,routes)
@@ -165,6 +170,8 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
                         after.travel_mode,origin.removesuffix('站')+'站',destination.removesuffix('站')+'站')
     ordered.sort(key=lambda a:a.start)
     waits=rail_waits(original)
+    boarding = boarding_links(original,include_transfers=True)
+    alighting = alighting_links(original)
     epoch = datetime.combine(req.departure, time.min, TZ)
     horizon = ((req.returning-req.departure).days+1)*1440
     minute = lambda dt:round((dt.astimezone(TZ)-epoch).total_seconds()/60)
@@ -185,17 +192,24 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
                 if before.location and before.location == after.location and before.city == after.city and not before.rail_segment_id:
                     arcs[before.id,after.id] = TravelArc(before.id,after.id,0,'estimate',(),after.travel_mode,before.location,after.location)
                 else:
-                    missing.append(dict(from_id=before.id, to_id=after.id, origin=before.location, destination=after.location))
+                    # Report the places a route would actually connect: a rail
+                    # arrival exits at its destination station, not its origin.
+                    first=legs.get(before.rail_segment_id);second=legs.get(after.rail_segment_id)
+                    origin=first.to_station if first else before.location
+                    destination=second.from_station if second else after.location
+                    missing.append(dict(from_id=before.id, to_id=after.id, origin=origin, destination=destination))
 
-    from .loop import MAX_BUDGET_OVERRUN_CENTS
+    from .acceptance import budget_allowance
     disconnected_days=_disconnected_required(days,arcs,req)
     attempts = []
-    for budget_cap in (req.budget_cents, req.budget_cents+MAX_BUDGET_OVERRUN_CENTS, None):
+    for budget_cap in dict.fromkeys((req.budget_cents, req.budget_cents+budget_allowance(req), None)):
         model = cp_model.CpModel()
         starts, ends, durations, services, present, intervals = {}, {}, {}, {}, {}, []
         assumptions = {}
         objective, travel_terms = [], []
         meal_choices={}
+        visit_choices={}
+        preference_gaps=[]
         incoming = {a.id:[] for a in ordered}
 
         def assume(label):
@@ -206,7 +220,7 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
 
         for index, a in enumerate(ordered):
             key = a.id
-            mandatory = temporal_anchor(a) or movable_logistics(a) or required_activity(a,req)
+            mandatory = temporal_anchor(a) or movable_logistics(a) or required_activity(a,req) or key in preserved_slots
             p = present[key] = model.new_bool_var('selected_'+str(index))
             if mandatory:
                 model.add(p == 1).only_enforce_if(assume(f'必须保留「{a.title}」'))
@@ -235,6 +249,9 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
                         model.add(ends[key]<=minute(closes)).only_enforce_if(choice)
                         choices.append(choice)
                         if meal_kind(a):meal_choices.setdefault((opens.date(),meal_kind(a)),[]).append(choice)
+                        from .itinerary_policy import visit_activity
+                        if visit_activity(a):
+                            visit_choices.setdefault((str(opens.date()),a.location or a.title),[]).append(choice)
                     model.add(sum(choices)==p)
                 else:
                     model.add(starts[key] >= offset+left).only_enforce_if(p)
@@ -273,6 +290,11 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
                         model.add(ends[key] <= minute(window.closes)).only_enforce_if([choice,window_rule])
                         options.append(choice)
                     model.add(sum(options)==p)
+            if key in preserved_slots:
+                start, end = preserved_slots[key]
+                preserve = assume(f'保留「{a.title}」的原时段')
+                model.add(starts[key] == minute(start)).only_enforce_if([p, preserve])
+                model.add(ends[key] == minute(end)).only_enforce_if([p, preserve])
             shift = model.new_int_var(0,horizon*2,'shift_'+str(index))
             model.add_abs_equality(shift,starts[key]-min(horizon,max(0,minute(a.start))))
             penalty = model.new_int_var(0,horizon*2,'selected_shift_'+str(index))
@@ -280,7 +302,31 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
             model.add(penalty == 0).only_enforce_if(p.Not())
             objective.extend([penalty,5*(desired-services[key])])
         model.add_no_overlap(intervals)
-        for choices in meal_choices.values():model.add(sum(choices)<=1)
+        from .itinerary_policy import content_targets,meal_required
+        required_meals={(target['date'],kind) for target in content_targets(req,original.time_skeleton)
+                        for kind in target['meals']}
+        for (day,kind),choices in meal_choices.items():
+            model.add(sum(choices)<=1)
+            if (str(day),kind) in required_meals:
+                meal_gap=model.new_bool_var(f'missing_meal_{day}_{kind}')
+                model.add(sum(choices)+meal_gap==1)
+                preference_gaps.append(meal_gap)
+                if meal_required(req,kind):
+                    model.add(meal_gap==0).only_enforce_if(assume(f'{day}必须保留{kind}安排'))
+        available_meals={(str(day),kind) for day,kind in meal_choices}
+        for day,kind in sorted(required_meals-available_meals):
+            if meal_required(req,kind):
+                model.add(False).only_enforce_if(assume(f'{day}明确要求的{kind}缺少候选'))
+            preference_gaps.append(1)
+        visits_by_day={}
+        for (day,place),choices in visit_choices.items():
+            visited=model.new_bool_var(f'visited_{len(visits_by_day)}_{len(choices)}_{len(preference_gaps)}_{place}')
+            model.add_max_equality(visited,choices)
+            visits_by_day.setdefault(day,[]).append(visited)
+        for target in content_targets(req,original.time_skeleton):
+            gap=model.new_int_var(0,target['minimum_visits'],'visit_gap_'+target['date'])
+            model.add(gap>=target['minimum_visits']-sum(visits_by_day.get(target['date'],[])))
+            preference_gaps.append(gap)
         if original.time_skeleton:
             checkins=[a for a in ordered if not a.rail_segment_id and re.search('办理入住|酒店入住|入住酒店',a.title)]
             checkouts=[a for a in ordered if not a.rail_segment_id and re.search('退房|取行李',a.title)]
@@ -306,6 +352,8 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
                 day_arcs.append((i,i,present[key].Not()))
                 first = model.new_bool_var(f'first_{day}_{i}')
                 last = model.new_bool_var(f'last_{day}_{i}')
+                if key in boarding:
+                    model.add(last == 0)
                 day_firsts[day].append((a,first));day_lasts[day].append((a,last))
                 day_arcs.extend([(0,i,first),(i,0,last)])
                 initial_arc=arcs.get((overnight.id,a.id)) if overnight else None
@@ -317,6 +365,7 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
                 if a.includes_transfer and not temporal_anchor(a):
                     model.add(durations[key] == services[key]+initial_minutes+a.buffer_minutes).only_enforce_if(first)
                 incoming[key].append((first,initial_arc))
+                if key in alighting:model.add(first==0)
                 if not temporal_anchor(a) and not a.includes_transfer:
                     offset = (day-req.departure).days*1440
                     left = 0 if movable_logistics(a) else 7*60
@@ -324,6 +373,10 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
                         model.add(starts[key]>=offset+left+initial_minutes+a.buffer_minutes).only_enforce_if(first)
                 for j, b in enumerate(group,1):
                     if i == j:
+                        continue
+                    if key in boarding and b.id != boarding[key] and boarding.get(b.id) != boarding[key]:
+                        continue
+                    if b.id in alighting and key!=alighting[b.id] and alighting.get(key)!=alighting[b.id]:
                         continue
                     arc = arcs.get((a.id,b.id))
                     if arc is None or arc.minutes < 0:
@@ -373,23 +426,31 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
         # Break price ties by retaining visits and limiting travel and disruption.
         keep_weight = horizon*(len(ordered)+1)*100+1
         quality_objective = sum(objective)+10*sum(travel_terms)-keep_weight*sum(present.values())
-        minimize_first = bool(original.budget_preflight and variable_costs)
+        quality_objective+=keep_weight*(len(ordered)+1)*sum(preference_gaps)
+        # Within the cap, retain useful activities before chasing a lower price.
+        # Minimizing optional ticket prices first can otherwise delete every paid visit.
+        minimize_first = bool(original.budget_preflight and variable_costs and budget_cap is None)
         model.minimize(sum(variable_costs) if minimize_first else quality_objective)
         solver = cp_model.CpSolver()
-        solver.parameters.max_time_in_seconds = time_limit
+        if deterministic_time_limit is None:solver.parameters.max_time_in_seconds = time_limit
+        else:solver.parameters.max_deterministic_time = deterministic_time_limit
         solver.parameters.num_search_workers = 1
         solver.parameters.random_seed = 0
         status = solver.solve(model)
         first_pass = solver.status_name(status)
         spent = solver.wall_time
-        if minimize_first and status in (cp_model.FEASIBLE,cp_model.OPTIMAL) and time_limit-spent>=0.1:
+        search_spent = spent if deterministic_time_limit is None else solver.deterministic_time
+        search_limit = time_limit if deterministic_time_limit is None else deterministic_time_limit
+        if minimize_first and status in (cp_model.FEASIBLE,cp_model.OPTIMAL) and search_limit-search_spent>=0.1:
             # Optimize the route only among schedules at the best amount found.
             model.add(sum(variable_costs)==solver.value(sum(variable_costs)))
             model.minimize(quality_objective)
             tie_solver = cp_model.CpSolver()
             tie_solver.parameters.num_search_workers = 1
             tie_solver.parameters.random_seed = 0
-            tie_solver.parameters.max_time_in_seconds = time_limit-spent
+            remaining = search_limit-search_spent
+            if deterministic_time_limit is None:tie_solver.parameters.max_time_in_seconds = remaining
+            else:tie_solver.parameters.max_deterministic_time = remaining
             tie_status = tie_solver.solve(model)
             spent += tie_solver.wall_time
             if tie_status in (cp_model.FEASIBLE,cp_model.OPTIMAL):
@@ -413,6 +474,7 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
                 missing_routes=missing,budget=calculate_budget(result,req))
             return result
         result = original.model_copy(deep=True)
+        remember_candidates(result,original)
         selected = {key for key,p in present.items() if solver.value(p)}
         result.activities = [a for a in result.activities if a.id in selected]
         removed = [a for a in original.activities if a.id not in selected]
@@ -433,12 +495,17 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
                 a.travel_mode = arc.mode
                 a.evidence_ids = list(dict.fromkeys([*a.evidence_ids,*arc.evidence_ids]))
                 a.transportation = f'{arc.origin or "前项地点"} → {arc.destination or a.location or "本项地点"}；'+{'walking':'步行','driving':'驾车/出租车','transit':'公共交通'}[arc.mode]+f'约 {arc.minutes} 分钟，另留 {a.buffer_minutes} 分钟缓冲。'+('同城近距离规划估算，非地图实测，现场按可用路线调整。' if arc.reliability=='estimate' and arc.origin!=arc.destination else '')
+                if a.rail_segment_id in legs:
+                    leg=legs[a.rail_segment_id]
+                    a.transportation=f'乘坐{leg.train_code}从{leg.from_station}至{leg.to_station}。乘车前衔接：'+a.transportation
                 used_routes.append(asdict(arc))
             else:
                 a.transfer_predecessor_id = None
         result.activities.sort(key=lambda a:a.start)
         result.costs = [c.model_copy(update={'quantity':cost_quantity(c.basis,req,result.rail_journeys)}) for c in result.costs
                         if isinstance(charged[c.id],int) or solver.value(charged[c.id])]
+        from .roadbook_timeline import synchronize_daily_guides
+        synchronize_daily_guides(result,req)
         for guide in result.daily_guides:
             day_activities = [a for a in result.activities if a.start.date()<=guide.date<=a.end.date()]
             guide.overview = '当天动线为：'+' → '.join(a.title for a in day_activities)+'。具体时段与接驳见下表。'
@@ -484,6 +551,7 @@ def solve_itinerary(plan: Plan, req: Requirements, routes=(), *, time_limit=2.0)
             budget=budget,budget_needs_alternatives=budget_cap is None or not budget['complete'],
             selected_activity_ids=sorted(selected),deferred_activity_ids=[a.id for a in removed],
             routes=used_routes,missing_routes=missing,
+            preference_gap=solver.value(sum(preference_gaps)),
             issues=[],policy={'time_unit':'minute','money_unit':'cent','daytime':'07:00—22:00，固定交通与必要接驳可在此前后',
                 'unprovided_visit_duration':'采用候选游览时长的60%且不少于30分钟作为下限；可显式提供min_duration_minutes',
                 'cross_day_changes':'由Agent明确提出跨日候选后重新求解'},
@@ -510,7 +578,13 @@ def computation_issues(plan):
         return issues
     from .timing import required_before
     ordered=sorted(plan.activities,key=lambda a:a.start)
+    boarding = boarding_links(plan)
     for index,a in enumerate(ordered):
+        if a.id in boarding:
+            following = ordered[index+1].id if index+1<len(ordered) else None
+            if following != boarding[a.id] and boarding.get(following) != boarding[a.id]:
+                issues.append(dict(code='SCHEDULE_CONSTRAINT_BROKEN',status='fail',activity_id=a.id,
+                                    detail=f'「{a.title}」后必须衔接对应车次，不能另安排离站活动'))
         if index:
             before=ordered[index-1]
             if (a.start-before.end).total_seconds()/60<required_before(before,a):

@@ -73,6 +73,27 @@
 .mission-module-hint { fill: #a1b8be; font-size: 10.5px; }
 .mission-module-status { fill: var(--module-signal); font-size: 10px; }
 
+/* Role portraits share the stage's metal palette; their signals follow run events. */
+.mission-reviewer .mission-module-shell { stroke: var(--module-color); stroke-opacity: .55; }
+.mission-reviewer .mission-module-title { font-size: 16px; }
+.mission-reviewer .mission-module-hint { font-size: 12px; }
+.mission-reviewer .mission-module-status { font-size: 11px; }
+.mission-reviewer.waiting .reviewer-robot { opacity: .7; }
+.mission-reviewer.running .mission-module-shell { stroke-opacity: 1; }
+.mission-reviewer.success .mission-module-shell { stroke-opacity: .75; }
+.mission-reviewer.failed .mission-module-shell { stroke: var(--module-border); stroke-opacity: 1; }
+.mission-module-flow { pointer-events: none; }
+.mission-module-bloom,.mission-module-core { fill: none; stroke: var(--module-color); stroke-linecap: round; }
+.mission-module-bloom { stroke-width: 8; opacity: .1; }
+.mission-module-core { stroke-width: 1.7; opacity: .95; }
+.mission-module-particle { fill: #f5fff8; stroke: var(--module-color); stroke-width: 1.4; }
+.mission-module.success .mission-module-wire { stroke: var(--module-color); opacity: .4; }
+.mission-module.failed .mission-module-wire { stroke: var(--module-border); stroke-dasharray: 4 5; opacity: .7; }
+.mission-stage.is-paused .mission-module-flow { opacity: .4; }
+:root[data-reduce-motion="true"] .mission-module-particle { display: none; }
+:root[data-reduce-motion="true"] .reviewer-robot * { animation: none !important; }
+@media(prefers-reduced-motion:reduce){.mission-module-particle{display:none}}
+
 .robot-speech-pop path {
   fill: #172e37;
   stroke: var(--speech-color);

@@ -32,7 +32,7 @@ def repair_context(report, plan, req, attempts, evidence=()):
         if issue.get('status') != 'fail':
             continue
         target = {**issue, 'reason': explain_issue(issue, data, requirements, report)}
-        if issue['code'] in ('TIME_OVERLAP', 'TRANSFER_BUFFER_SHORT'):
+        if issue['code'] in ('TIME_OVERLAP', 'TRANSFER_BUFFER_SHORT', 'SCHEDULE_LONG_WALK'):
             detail = str(issue.get('detail', ''))
             index = next((i for i, a in enumerate(ordered) if detail == a['id'] or detail.startswith(a['id']+' ')), None)
             if index is not None and index > 0:
@@ -61,7 +61,13 @@ def repair_context(report, plan, req, attempts, evidence=()):
         targets.append(target)
     from .loop import strategy
     family,next_strategy=strategy(report,attempts)
-    from .loop import MAX_BUDGET_OVERRUN_CENTS, cost_category
+    from .repair_control import diagnosis
+    scope=diagnosis(report,plan,attempts)
+    primary_targets=[target for target in targets if target['code'] in scope['target_codes']]
+    next_strategy=scope['instruction']+'；'+next_strategy
+    from .loop import cost_category
+    from .acceptance import budget_allowance
+    MAX_BUDGET_OVERRUN_CENTS = budget_allowance(req)
     over=max(0,report.get('total_cents',0)-req.budget_cents)
     budget_target=None
     if over>MAX_BUDGET_OVERRUN_CENTS:
@@ -72,9 +78,16 @@ def repair_context(report, plan, req, attempts, evidence=()):
         budget_target={'budget_cents':req.budget_cents,'overrun_cents':over,
             'max_overrun_cents':MAX_BUDGET_OVERRUN_CENTS,'maximum_total_cents':req.budget_cents+MAX_BUDGET_OVERRUN_CENTS,
             'minimum_reduction_cents':over-MAX_BUDGET_OVERRUN_CENTS,'cost_categories':costs,
-            'instruction':'先争取原预算内完成，至少将超出金额降到400元以内。比较新增查询中的经济住宿、公共交通和餐饮替代项，删减可选付费活动。保留人数、房间数、日期、必去地点和完整费用，不得虚构报价或直接调低原单价。'}
-        next_strategy='预算差额超过400元，选择经济替代项目并重新安排整套行程'
-    return {**report, 'computation':data.get('computation',{}), 'repair_targets': targets, 'attempts': attempts,'strategy_family':family,'next_strategy':next_strategy,
+            'instruction':f'优先原预算内完成，预算差额最多允许 {MAX_BUDGET_OVERRUN_CENTS/100:g} 元。比较新增查询中的经济住宿、交通和餐饮替代项，保留已确认条件与完整费用，不能虚构报价。'}
+        next_strategy='预算差额超过允许范围，选择经济替代项目并重新安排整套行程'
+    computation=data.get('computation',{})
+    computation={key:computation[key] for key in ('status','issues','missing_routes',
+                  'deferred_activity_ids','minimum_visit_minutes') if key in computation}
+    computation['conflicts']=list(dict.fromkeys(conflict for attempt in data.get('computation',{}).get('attempts',[])
+                                                for conflict in attempt.get('conflicts',[])))
+    return {**report, 'computation':computation, 'repair_targets': targets,
+        'primary_repair_targets':primary_targets,
+        'repair_scope':scope, 'attempts': attempts,'strategy_family':family,'next_strategy':next_strategy,
         'budget_target':budget_target,
         'strategy':next_strategy,
         'policy': '优先在原预算、日期、人数、房间和硬约束内自行解决。可以重排、删减或替换可调整活动；不确定的开放预约与价格仍保留未知。不能重复无效修改，也不能要求用户为方案计算或排程错误放宽条件。'}

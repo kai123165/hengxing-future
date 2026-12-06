@@ -22,6 +22,17 @@ REQ = dict(origin='保定', destination='青岛', transport_mode='driving',
            budget_cents=500000)
 
 
+def freeze_before_departure(monkeypatch):
+    from backend.app import main
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 11, 1, tzinfo=tz)
+
+    monkeypatch.setattr(main, 'datetime', FixedDatetime)
+
+
 def tool_result(value):
     return CallToolResult(content=[TextContent(type='text', text=json.dumps(value, ensure_ascii=False))])
 
@@ -222,6 +233,24 @@ def test_driving_skeleton_adds_rest_and_normalization_preserves_verified_routes(
     assert repaired.driving_journeys == original.driving_journeys
 
 
+@pytest.mark.parametrize('extra_seconds',[1,2,29,30,59])
+def test_second_precision_driving_routes_fit_integer_minute_solver(driving_evidence,extra_seconds):
+    req=Requirements(**REQ)
+    source=driving_evidence.model_copy(deep=True)
+    for journey in source.values['driving']['journeys']:
+        journey['duration_seconds']+=extra_seconds
+    plan=driving_plan(req,source)
+    result=solve_with_fallback(plan,req,complete_routes(plan),time_limit=4)
+    assert result.computation['status'] in ('OPTIMAL','FEASIBLE')
+    assert not any(issue['status']=='fail' for issue in validate(result,req,[source])['issues'])
+    assert result.driving_journeys==evidence_driving([source])[0]
+    for activity in result.activities:
+        if not activity.driving_journey_id:continue
+        assert activity.start.second==activity.end.second==0
+        journey=next(j for j in result.driving_journeys if j.id==activity.driving_journey_id)
+        assert (activity.end-activity.start).total_seconds()>=journey.duration_seconds
+
+
 def test_driving_solver_reorders_daily_visits_and_keeps_route_anchors(driving_evidence):
     req = Requirements(**REQ)
     plan = driving_plan(req, driving_evidence)
@@ -272,7 +301,7 @@ def test_full_simple_and_map_outputs_use_driving_without_ticket_details(driving_
     assert '去程驾驶路线' in full and '过路费 ¥65.00' in full and '检查车辆' in full
     assert '车次' not in full and '余票' not in full and '12306' not in full
     assert '栈桥' in simple and '午餐' in simple and '天气' in simple
-    assert '自驾' not in simple and '驾驶' not in simple and '过路费' not in simple
+    assert '保定 → 青岛 · 预计驾驶 120 分钟' in simple and '过路费' not in simple
     assert data['transport_mode'] == 'driving'
     assert data['days'][0]['driving']['distance_meters'] == 660000
     assert data['days'][0]['driving']['distance_complete'] is False
@@ -330,6 +359,8 @@ def test_coordinator_stops_long_drive_and_asks_for_days_or_intermediate_stop(dri
     from backend.app import main
     from backend.tests.test_core import wait
 
+    freeze_before_departure(monkeypatch)
+
     raw = driving_evidence.model_dump(mode='json')
     raw['values']['driving']['journeys'][0]['duration_seconds'] = 11 * 3600
     long_evidence = raw | {'run_id': 'pending'}
@@ -360,6 +391,8 @@ def test_coordinator_stops_incomplete_round_trip_without_inventing_routes(drivin
     from backend.app import main
     from backend.tests.test_core import wait
 
+    freeze_before_departure(monkeypatch)
+
     raw = driving_evidence.model_dump(mode='json')
     raw['values']['driving']['journeys'] = raw['values']['driving']['journeys'][:1]
     incomplete = Evidence.model_validate(raw)
@@ -388,6 +421,8 @@ def test_complete_driving_run_publishes_full_simple_and_map_outputs(driving_evid
     from fastapi.testclient import TestClient
     from backend.app import main
     from backend.tests.test_core import wait
+
+    freeze_before_departure(monkeypatch)
 
     original = main.coordinator.scheduler.engine.gateway.execute
 

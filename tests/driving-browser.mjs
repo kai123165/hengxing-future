@@ -1,8 +1,12 @@
 import {chromium,expect} from '@playwright/test';
 import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
 
 const browser=await chromium.launch({channel:'msedge',headless:true});
 const errors=[],saved=[];
+const screenshots=process.env.TRAVEL_TEST_SCREENSHOTS_DIR||'artifacts';
+await mkdir(screenshots,{recursive:true});
 try{
   const page=await browser.newPage({viewport:{width:1440,height:1000}});
   page.on('pageerror',error=>errors.push(error.message));
@@ -14,6 +18,7 @@ try{
   const draft={origin:'保定',destination:'青岛',transport_mode:'rail',departure:day,returning:returnDay,
     people:2,rooms:1,budget_cents:500000,preferences:[],hard_constraints:[]};
   const session={id:'driving-ui',title:'自驾行程测试',run_id:null,requirements:null,requirements_draft:draft,
+    destination_resolution:{input_name:'青岛',name:'栈桥',city:'青岛市'},
     trip_card:{message_id:'options'},messages:[{id:'options',role:'assistant',kind:'trip_options',text:'请选择出行安排。'}]};
   const mapData={version:1,title:'保定 → 青岛',destination:'青岛',transport_mode:'driving',departure:day,returning:returnDay,partial:false,
     disclaimer:'按活动坐标显示相对位置；虚线仅表示当天行程顺序，不是实际道路或导航路线。',
@@ -51,6 +56,12 @@ try{
   await page.goto('http://127.0.0.1:5173/#workspace',{waitUntil:'domcontentloaded',timeout:60000});
   const card=page.getByRole('region',{name:'行程选择卡',exact:true});
   await expect(card).toBeVisible();
+  const destination=card.getByRole('textbox',{name:'目的地',exact:true});
+  await expect(card.locator('.trip-choice-route')).toHaveText('保定 → 青岛 · 栈桥');
+  await destination.fill('济南');
+  await expect(card.locator('.trip-choice-route')).toHaveText('保定 → 济南');
+  await destination.fill('青岛');
+  await expect(card.locator('.trip-choice-route')).toHaveText('保定 → 青岛 · 栈桥');
   const modes=card.getByRole('group',{name:'交通方式',exact:true});
   const rail=modes.getByRole('button',{name:/^公共交通/}),driving=modes.getByRole('button',{name:/^自驾/});
   await expect(rail).toHaveAttribute('aria-pressed','true');
@@ -59,7 +70,7 @@ try{
   await expect(rail).toHaveAttribute('aria-pressed','false');
   await expect(card.locator('.trip-choice-budget-note')).toContainText('往返自驾');
   await expect(card.locator('.trip-choice-budget-note')).toContainText('无需购买车票，酒店和景点预约仍需另行确认');
-  await card.screenshot({path:'artifacts/driving-choice-desktop.png'});
+  await card.screenshot({path:join(screenshots,'driving-choice-desktop.png')});
   await card.getByRole('button',{name:'保存选择，稍后规划',exact:true}).click();
   await expect(page.getByRole('button',{name:'阅读详细路书',exact:true})).toBeVisible();
   assert.equal(saved.length,1);assert.equal(saved[0].transport_mode,'driving');
@@ -82,7 +93,7 @@ try{
   const href=await nav.getAttribute('href');
   assert.ok(href.includes('to=120.38,36.16'));assert.ok(href.includes('mode=car'));
   assert.ok(href.includes(encodeURIComponent('青岛')));assert.ok(!href.includes(encodeURIComponent('保定 → 青岛')));
-  await map.screenshot({path:'artifacts/driving-map-desktop.png'});
+  await map.screenshot({path:join(screenshots,'driving-map-desktop.png')});
   await page.getByRole('button',{name:'第 2 天',exact:true}).click();
   await expect(summary).toContainText('已知里程约 630.0 公里');
   await expect(map.locator('.trip-map-pin').first()).toHaveAttribute('aria-label','01，五四广场');
@@ -99,7 +110,7 @@ try{
     assert.ok(box.x>=canvasBox.x&&box.y>=canvasBox.y&&box.x+box.width<=canvasBox.x+canvasBox.width&&box.y+box.height<=canvasBox.y+canvasBox.height,'mobile markers must be visible within the map canvas');
     assert.ok(box.x+box.width<=legendBox.x||box.x>=legendBox.x+legendBox.width||box.y+box.height<=legendBox.y||box.y>=legendBox.y+legendBox.height,'mobile markers must not be covered by the legend');
   }
-  await map.locator('.trip-map-panel').screenshot({path:'artifacts/driving-map-mobile.png'});
+  await map.locator('.trip-map-panel').screenshot({path:join(screenshots,'driving-map-mobile.png')});
   assert.deepEqual(errors,[]);
   console.log('PASS: self-drive selection, budget helper, saved transport mode, ticket-free full/simple reports, daily driving summary, navigation destination and mobile layout.');
 }catch(error){

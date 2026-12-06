@@ -3,7 +3,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 import pytest
 from backend.app.contracts import Requirements, Evidence
-from backend.app.railway import normalize, stations, safe_journey, query_round_trip
+from backend.app.railway import normalize, stations, safe_journey, query_round_trip,payload
 from backend.app.validator import validate
 from backend.app.report import render
 from backend.tests.fixtures import fixture_plan
@@ -17,6 +17,52 @@ def train(code='G123',start='08:00',end='10:00',origin='保定东',dest='青岛�
 
 def result(rows):
     return SimpleNamespace(content=[SimpleNamespace(type='text',text=json.dumps(rows,ensure_ascii=False))],structuredContent=None,model_dump=lambda **kw:{'content':[{'type':'text','text':json.dumps(rows,ensure_ascii=False)}]})
+
+
+@pytest.mark.asyncio
+async def test_two_options_are_retained_after_comparing_all_returned_fares():
+    async def call(query):
+        args=query['arguments']
+        rows=[]
+        for code,price in [('G901',800),('G902',400),('G903',100)]:
+            row=train(code,origin=args['fromStation'],dest=args['toStation'],day=args['date'])
+            row['prices'][0]['price']=price
+            rows.append(row)
+        return result(rows)
+    evidence=await query_round_trip(Requirements(**REQ),[{'service':'railway-12306','name':'get-tickets'}],call)
+    journeys=evidence.values['railway']['journeys']
+    for direction in ('outbound','return'):
+        options=[j for j in journeys if j['direction']==direction]
+        assert len(options)==2
+        assert options[0]['recommended'] and options[0]['segments'][0]['train_code']=='G903'
+        assert options[1]['segments'][0]['train_code']=='G902'
+    assert all(len(json.loads(row['result']['content'][0]['text']))==3 for row in evidence.values['responses'])
+
+
+def test_legacy_reports_and_model_context_keep_recommendation_and_complete_transfer():
+    from backend.app.report import rail_sections,refresh_rail_sections
+    from backend.app.planning_context import rail_context
+    plan=fixture_plan(Requirements(**REQ),1,'normal')
+    for direction,day in [('outbound',DAY),('return','2026-11-17')]:
+        transfer=normalize([{'ticketList':[train('G801',dest='石家庄',day=day),
+            train('G802','11:00','13:00',origin='石家庄',day=day)]}],direction,day,'legacy',STAMP,0)[0]
+        third=normalize([train('G899',day=day)],direction,day,'legacy',STAMP,1)[0]
+        recommended=normalize([train('G900',day=day)],direction,day,'legacy',STAMP,2)[0]
+        recommended.recommended=True
+        plan.rail_journeys.extend([transfer,third,recommended])
+    text='\n\n'.join(rail_sections(plan))
+    assert '备选 3' not in text and 'G899' not in text
+    assert text.count('建议班次 · 第1段')==2
+    assert text.count('备选 2 · 第1段')==2 and text.count('备选 2 · 第2段')==2
+    context=rail_context({'journeys':[j.model_dump(mode='json') for j in plan.rail_journeys]})
+    assert len(context['journeys'])==4 and context['omitted_alternatives']==2
+    assert all('G899' not in str(j) for j in context['journeys'])
+    prefix='# 原有行程与费用\n\n住宿价格待核实。\n\n'
+    suffix='### 订票与接驳核对\n\n保留接驳提醒。\n\n## 五、餐饮\n\n原有餐饮。'
+    old=prefix+'### 去程具体车次\n\n旧备选 3\n\n### 返程具体车次\n\n旧备选 3\n\n'+suffix
+    updated=refresh_rail_sections(old,plan)
+    assert updated.startswith(prefix) and updated.endswith(suffix) and '备选 3' not in updated
+    assert '备选 2 · 第2段' in updated
 
 def test_exact_timetable_price_and_inventory_are_preserved():
     j=normalize([train()], 'outbound', DAY, 'ev', STAMP)[0]
@@ -83,6 +129,91 @@ async def test_round_trip_compares_total_fares_before_selecting_trains():
 def test_city_inventory_does_not_send_people_to_distant_county():
     rows=[{'station_name':s} for s in ('保定东','保定','雄安','涿州东')]
     assert stations(rows,'保定')==['保定东','保定']
+
+
+def test_provider_no_transfer_result_is_empty_but_other_error_text_is_not():
+    def message(text):return SimpleNamespace(structuredContent=None,content=[SimpleNamespace(type='text',text=text)])
+    assert payload(message('很抱歉，未查到相关的列车余票。(没有查询到中转方案)'))==[]
+    assert payload(message('很抱歉，未查到相关的列车余票。(请求被拒绝)')) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('explicit_middle_result',[True,False])
+async def test_reverse_connection_discovers_missing_outbound_and_joins_on_actual_arrival_day(explicit_middle_result):
+    calls=[]
+    req=Requirements(**REQ)
+    next_day=(req.departure+timedelta(days=1)).isoformat()
+    feeder=train('D15','17:00','14:18',origin=req.origin,dest='石家庄',day=str(req.departure))
+    feeder.update(arrive_date=next_day,lishi='21:18')
+    onward=train('C5796','15:45','17:42',origin='石家庄',dest=req.destination,day=next_day)
+    onward['lishi']='01:57'
+    back=[train('G801',origin=req.destination,dest='石家庄',day=str(req.returning)),
+          train('G802','11:00','13:00',origin='石家庄',dest=req.origin,day=str(req.returning))]
+    async def call(query):
+        calls.append(query);args=query['arguments']
+        if query['name']=='get-interline-tickets':
+            if args['date']==str(req.returning):return result([{'ticketList':back}])
+            if args.get('middleStation')=='石家庄' and explicit_middle_result:return result([{'ticketList':[feeder,onward]}])
+            return result([])
+        if args['fromStation']==req.origin and args['toStation']=='石家庄' and args['date']==str(req.departure):return result([feeder])
+        if args['fromStation']=='石家庄' and args['toStation']==req.destination and args['date']==next_day:return result([onward])
+        return result([])
+    catalog=[{'service':'railway-12306','name':name} for name in ('get-tickets','get-interline-tickets')]
+    evidence=await query_round_trip(req,catalog,call,economy=True)
+    chosen={j['direction']:j for j in evidence.values['railway']['journeys'] if j['recommended']}
+    assert set(chosen)=={'outbound','return'}
+    assert [s['train_code'] for s in chosen['outbound']['segments']]==['D15','C5796']
+    assert chosen['outbound']['segments'][0]['departure'].startswith(str(req.departure))
+    assert chosen['outbound']['segments'][1]['departure'].startswith(next_day)
+    assert any(c['arguments'].get('middleStation')=='石家庄' for c in calls)
+    assert any(c['name']=='get-tickets' and c['arguments']['date']==next_day for c in calls)
+    assert not evidence.values['errors']
+    assert all(sum(j['direction']==direction for j in evidence.values['railway']['journeys'])<=2 for direction in chosen)
+
+
+@pytest.mark.asyncio
+async def test_transfer_search_reaches_stations_after_the_old_pair_limit_without_repeating_empty_pairs():
+    calls=[]
+    async def call(query):
+        name,args=query['name'],query['arguments']
+        if name=='get-stations-code-in-city':
+            names=['保定北','保定东','保定','保定南','保定西'] if args['city']=='保定' else ['青岛北']
+            return result([{'station_name':name} for name in names])
+        if name=='get-tickets':return result([])
+        calls.append((args['date'],args['fromStation'],args['toStation']))
+        going=args['date']==REQ['departure']
+        if (args['fromStation'] if going else args['toStation'])!='保定西':
+            return SimpleNamespace(structuredContent=None,content=[SimpleNamespace(type='text',text='很抱歉，未查到相关的列车余票。(没有查询到中转方案)')],
+                model_dump=lambda **kw:{'content':[{'type':'text','text':'很抱歉，未查到相关的列车余票。(没有查询到中转方案)'}]})
+        first=train('G801',origin=args['fromStation'],dest='石家庄',day=args['date'])
+        second=train('G802','11:00','13:00',origin='石家庄',dest=args['toStation'],day=args['date'])
+        return result([{'ticketList':[first,second]}])
+    names=['get-stations-code-in-city','get-tickets','get-interline-tickets']
+    evidence=await query_round_trip(Requirements(**REQ),[{'service':'railway-12306','name':name} for name in names],call,economy=True)
+    selected=[j for j in evidence.values['railway']['journeys'] if j['recommended']]
+    assert {j['direction'] for j in selected}=={'outbound','return'}
+    assert all('保定西' in (j['segments'][0]['from_station'],j['segments'][-1]['to_station']) for j in selected)
+    assert not evidence.values['errors']
+    assert all(calls.count(key)==1 for key in calls if '保定西' not in key)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('missing',['outbound','return','both'])
+@pytest.mark.parametrize('economy',[False,True])
+async def test_incomplete_round_trip_keeps_query_results_without_reusing_another_directions_recommendation(missing,economy):
+    async def call(query):
+        args=query['arguments']
+        direction='outbound' if args['date']==REQ['departure'] else 'return'
+        if missing in (direction,'both'):return result([])
+        row=train(day=args['date'],origin=args['fromStation'],dest=args['toStation'])
+        row['prices'][0]['price']=9999
+        return result([row])
+    evidence=await query_round_trip(Requirements(**REQ),[{'service':'railway-12306','name':'get-tickets'}],call,economy=economy)
+    railway=evidence.values['railway']
+    assert len(railway['queries'])==2 and evidence.values['responses']
+    assert not any(j['recommended'] for j in railway['journeys'])
+    assert {j['direction'] for j in railway['journeys']}==({'return' if missing=='outbound' else 'outbound'} if missing!='both' else set())
+    assert not any('所选中转比' in note for note in railway['notes'])
 
 @pytest.mark.asyncio
 async def test_unknown_rail_station_is_reported_as_a_location_error():
@@ -181,3 +312,17 @@ def test_validator_requires_real_train_in_daily_schedule_and_render_details():
     md=render(p,check,[e]);assert 'G123' in md and '08:00' in md and '10:00' in md and '¥123.50' in md and '余票 有' in md
     assert '**乘车重点**' in md and '预算明细' in md
     assert '**费用提醒**' not in md and '请复核后出行' not in md
+
+
+def test_validator_does_not_allow_display_only_rail_candidate_in_itinerary():
+    req=Requirements(**REQ)
+    plan=fixture_plan(req,1,'normal')
+    journey=normalize([train()],'outbound',DAY,'e',STAMP)[0]
+    segment=journey.segments[0]
+    plan.rail_journeys=[journey]
+    plan.activities[0].rail_segment_id=segment.id
+    plan.activities[0].start=segment.departure
+    plan.activities[0].end=segment.arrival
+    evidence=Evidence(id='e',provider='railway-12306',source_type='real',queried_at=STAMP,
+                      values={'railway':{'journeys':[journey.model_dump(mode='json')]}})
+    assert any(issue['code']=='RAIL_SEGMENT_NOT_RECOMMENDED' for issue in validate(plan,req,[evidence])['issues'])

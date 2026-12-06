@@ -4,6 +4,16 @@ import re
 STATION_ENTRY=re.compile(r'候车|进站|安检|站内换乘|换乘等待|中转等待')
 STATION_TRANSFER=re.compile(r'(?:前往|接驳|打车|地铁|公交|乘车|步行|抵达|去往|酒店到).*(?:火车站|高铁站|车站|[东西南北]站|站$)|站.*接驳|出站.*(?:打车|乘车|地铁)')
 PLANNED_LOGISTICS=re.compile(r'退房|取行李|寄存行李')
+ROUTINE_OPERATION=re.compile(r'寄存(?:行李)?|取行李|领取行李|退房|办理入住|酒店入住|入住酒店|入住|进站|安检|候车|换乘等待|中转等待|下车|下站|出站')
+
+
+def routine_operation(activity):
+    if activity.rail_segment_id or activity.driving_journey_id:
+        return False
+    if STATION_ENTRY.search(activity.title):
+        return True
+    return bool(ROUTINE_OPERATION.search(activity.title) and not
+                re.search(r'早餐|午餐|晚餐|用餐|休息|休整|午休|睡觉|过夜|游览|参观|游玩', activity.title))
 
 
 def confirmed_appointment(activity):
@@ -18,11 +28,56 @@ def movable_logistics(activity):
 
 
 def temporal_anchor(activity):
-    return bool(activity.rail_segment_id or activity.driving_journey_id or confirmed_appointment(activity) or activity.fixed_time and not movable_logistics(activity))
+    return bool(activity.rail_segment_id or activity.driving_journey_id or
+                activity.constraint_source!='model' and
+                (confirmed_appointment(activity) or activity.fixed_time and not movable_logistics(activity)))
+
+
+def pure_transfer(activity):
+    if activity.rail_segment_id or activity.driving_journey_id:return False
+    return bool(re.search(r'接驳|^前往|^去往|^返回|^抵达|^离开|^乘车|^打车|^乘地铁|站至|站到',activity.title)
+                and not re.search(r'游览|参观|游玩|漫步|散步|早餐|午餐|晚餐|用餐|休息|休整',activity.title))
 
 
 def station_key(name):
     return re.sub(r'\s+','',name).removesuffix('站')
+
+
+def arrival_transfer(activity,journeys):
+    if activity.rail_segment_id or not re.search(r'^(?:抵达|到达|出站|下车|从)',activity.title):return False
+    return any(station_key(leg.to_station) in activity.title
+               and station_key(activity.location)!=station_key(leg.to_station)
+               for journey in journeys if journey.recommended for leg in journey.segments)
+
+
+def alighting_links(plan):
+    legs={s.id:s for journey in plan.rail_journeys if journey.recommended for s in journey.segments}
+    trains=[a for a in plan.activities if a.rail_segment_id in legs]
+    links={}
+    for activity in plan.activities:
+        if not arrival_transfer(activity,plan.rail_journeys):continue
+        matching=[a for a in trains if station_key(legs[a.rail_segment_id].to_station) in activity.title]
+        if matching:links[activity.id]=min(matching,key=lambda a:abs(a.end-activity.start)).id
+    return links
+
+
+def boarding_links(plan, *, include_transfers=False):
+    """Link entries, and optionally departure transfers, to their scheduled train."""
+    if not plan.time_skeleton or plan.requirements.transport_mode != 'rail':
+        return {}
+    legs = {s.id: s for j in plan.rail_journeys if j.recommended for s in j.segments}
+    trains = [(a.id, legs[a.rail_segment_id]) for a in plan.activities if a.rail_segment_id in legs]
+    links = {}
+    for activity in plan.activities:
+        departure_transfer = include_transfers and STATION_TRANSFER.search(activity.title) and not re.search(r'出站|下车',activity.title) and not arrival_transfer(activity,plan.rail_journeys)
+        if activity.rail_segment_id or not activity.location or not (STATION_ENTRY.search(activity.title) or departure_transfer):
+            continue
+        matching = [(activity_id, leg) for activity_id, leg in trains
+                    if station_key(leg.from_station) == station_key(activity.location)]
+        if matching:
+            train_id, _ = min(matching, key=lambda item: abs(item[1].departure - activity.start))
+            links[activity.id] = train_id
+    return links
 
 
 def rail_waits(plan):

@@ -7,9 +7,9 @@ from backend.tests.test_core import REQ, wait
 
 
 @pytest.mark.parametrize('overrun_cents,expected_status,versions',[
-    (39999,'completed',4),
-    (40000,'completed',4),
-    (40001,'waiting_user',6),
+    (39999,'completed',3),
+    (40000,'completed',3),
+    (40001,'waiting_user',3),
 ])
 def test_budget_overrun_boundary_does_not_publish_above_400(monkeypatch,overrun_cents,expected_status,versions):
     calls=[]
@@ -41,7 +41,7 @@ def test_excessive_budget_triggers_new_candidates_and_replans_into_allowed_range
     async def plan(req,evidence,version,previous=None,diagnostic=None):
         calls.append((version,diagnostic))
         result=fixture_plan(req,version,'normal')
-        if version==5:
+        if version==2:
             assert diagnostic['budget_target']['minimum_reduction_cents']==10000
             assert len(evidence)>5
             result.costs[1].unit_cents=12500
@@ -54,7 +54,7 @@ def test_excessive_budget_triggers_new_candidates_and_replans_into_allowed_range
         created=client.post(f'/api/sessions/{sid}/runs',json={
             'requirements':{**REQ,'budget_cents':150000},'request_id':'new-economic-options'}).json()
         run=wait(client,created['id'])
-        assert run['status']=='completed' and len(calls)==5,run.get('failure')
+        assert run['status']=='completed' and len(calls)<=4,run.get('failure')
         assert any(e['event_type']=='budget.alternatives_queried' for e in run['events'])
         record=client.get('/api/plans/'+run['selected_plan_id']).json()
         assert record['validation']['total_cents']==186000

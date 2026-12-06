@@ -59,14 +59,19 @@ def driving_rest_minutes(journey):
     return 30 if journey.duration_seconds > 2 * 3600 else 15
 
 
+def driving_total_minutes(journey):
+    """Use one conservative integer duration for both endpoints and solver intervals."""
+    return math.ceil(journey.duration_seconds / 60) + driving_rest_minutes(journey)
+
+
 def driving_skeleton(req, journeys):
     pair = driving_round_trip(journeys)
     if not pair: return {}
     outbound, returning = pair
     departure = datetime.combine(req.departure, time(8), TZ)
-    arrival = departure + timedelta(seconds=outbound.duration_seconds, minutes=driving_rest_minutes(outbound))
+    arrival = departure + timedelta(minutes=driving_total_minutes(outbound))
     target_arrival = datetime.combine(req.returning, time(21), TZ)
-    leaving = target_arrival - timedelta(seconds=returning.duration_seconds, minutes=driving_rest_minutes(returning))
+    leaving = target_arrival - timedelta(minutes=driving_total_minutes(returning))
     windows = []
     for index in range((req.returning - req.departure).days + 1):
         day = req.departure + timedelta(days=index)
@@ -82,7 +87,7 @@ def driving_skeleton(req, journeys):
 
 def normalize_driving(plan, req):
     from .timing import movable_logistics,confirmed_appointment
-    result = plan.model_copy(deep=True)
+    result = mainline_activities(plan.model_copy(deep=True), req)
     info = driving_skeleton(req, result.driving_journeys)
     if not info:
         result.time_skeleton = {}
@@ -157,13 +162,51 @@ def normalize_driving(plan, req):
     return result
 
 
+def mainline_activities(plan, req):
+    """Remove administrative time blocks before route queries and scheduling."""
+    from .timing import routine_operation,pure_transfer
+    removed = {a.id for a in [*plan.activities,*plan.deferred_activities] if routine_operation(a)}
+    activities = []
+    for activity in plan.activities:
+        if activity.id in removed:
+            continue
+        if not activity.rail_segment_id and not activity.driving_journey_id:
+            if pure_transfer(activity) and activity.constraint_source=='model' and not user_booking(activity,req):
+                activity.includes_transfer=True
+                activity.min_duration_minutes=1
+            if re.search(r'入住|寄存|取行李|退房', activity.title) and re.search(r'休息|休整|午休|睡觉|过夜', activity.title):
+                activity.title = '回酒店休息'
+                if not user_booking(activity, req):
+                    activity.fixed_time = False
+                    activity.reservation = ''
+                    activity.optional = True
+            if activity.transfer_predecessor_id in removed:
+                activity.transfer_predecessor_id = None
+                activity.transfer_minutes = None
+                activity.transfer_reliability = 'unknown'
+                activity.origin_location = ''
+                activity.transportation = ''
+        activities.append(activity)
+    plan.activities = activities
+    plan.deferred_activities = [a for a in plan.deferred_activities if not routine_operation(a)]
+    if plan.time_skeleton:
+        plan.time_skeleton['changes'] = [row for row in plan.time_skeleton.get('changes', [])
+                                         if row.get('id') not in removed]
+        pending = [row for row in plan.time_skeleton.get('pending_actions', [])
+                   if row['id'] not in removed]
+        plan.time_skeleton['pending_actions'] = pending
+        if not pending:
+            plan.time_skeleton.pop('partial', None)
+    return plan
+
+
 def driving_activity_times(journey, info=None):
     if journey.direction == 'outbound':
         start = datetime.fromisoformat(info['outbound_departure']) if info else None
     else:
         start = datetime.fromisoformat(info['leaving']) if info else None
     if start is None: raise ValueError('DRIVING_TIME_SKELETON_MISSING')
-    return start, start + timedelta(seconds=journey.duration_seconds, minutes=driving_rest_minutes(journey))
+    return start, start + timedelta(minutes=driving_total_minutes(journey))
 
 
 def protected(activity,req):
@@ -186,7 +229,7 @@ def user_booking(activity,req):
 def normalize(plan,req):
     """Model times/mandatory labels are suggestions; verified rail is immutable."""
     from .timing import movable_logistics,STATION_ENTRY
-    result=plan.model_copy(deep=True)
+    result=mainline_activities(plan.model_copy(deep=True),req)
     if req.transport_mode=='driving': return normalize_driving(result,req)
     info=skeleton(req,result.rail_journeys)
     if not info:
@@ -209,8 +252,11 @@ def normalize(plan,req):
                 changes.append({'id':a.id,'action':'remove_duplicate_train'});continue
             seen.add(a.rail_segment_id);journey,leg=rail[a.rail_segment_id]
             a.start,a.end=leg.departure,leg.arrival
+            a.title=f'{leg.train_code} {leg.from_station}→{leg.to_station}'
+            a.reason='依据本次核实的铁路车段安排乘车，其他活动围绕列车实际出发与到达时刻编排；查询快照不代表已经购票。'
             a.location=leg.from_station.removesuffix('站')+'站'
             a.optional=False;a.fixed_time=True;a.includes_transfer=False
+            a.constraint_source='tool'
             a.min_duration_minutes=None;a.transfer_minutes=None
             a.buffer_minutes=20 if leg.id==journey.segments[0].id else 0
             a.evidence_ids=list(dict.fromkeys([*a.evidence_ids,journey.evidence_id]))
@@ -279,7 +325,8 @@ def solve_with_fallback(plan,req,routes=(),**kwargs):
              (movable_logistics(a) or not a.optional)]
     if not removed:return full
     excluded={a.id for a in removed}
-    base.activities=[a for a in base.activities if a.id not in excluded]
+    from .planning_candidates import remove_candidates
+    remove_candidates(base,excluded)
     chosen=solve_itinerary(base,req,routes,**kwargs)
     if chosen.computation.get('status') not in ('FEASIBLE','OPTIMAL'):return full
     chosen.deferred_activities=list({a.id:a for a in [*chosen.deferred_activities,*removed]}.values())
@@ -299,7 +346,7 @@ def bounds(activity,req,journeys,driving_journeys=()):
             info=driving_skeleton(req,driving_journeys)
             start,end=driving_activity_times(journey,info)
             return [(start,end)]
-    from .timing import movable_logistics,temporal_anchor,STATION_ENTRY,STATION_TRANSFER
+    from .timing import movable_logistics,temporal_anchor,STATION_ENTRY,STATION_TRANSFER,arrival_transfer
     rail_pair=round_trip(journeys)
     if rail_pair:
         arrival,leaving=rail_pair[0].segments[-1].arrival,rail_pair[1].segments[0].departure
@@ -318,12 +365,18 @@ def bounds(activity,req,journeys,driving_journeys=()):
     left,right=(0,24) if movable_logistics(activity) or temporal_anchor(activity) or checkin else (7,22)
     meal=meal_kind(activity)
     if meal and not temporal_anchor(activity):left,right={'breakfast':(6,10),'lunch':(11,14),'dinner':(17,21)}[meal]
-    if not temporal_anchor(activity) and re.search('公园|登山|登顶|景区.*漫步|风景区',activity.title) and not re.search('夜游|夜景',activity.title):left,right=max(left,8),min(right,18)
+    if not temporal_anchor(activity) and re.search('夜游|夜景|夜间游览',activity.title):
+        left,right=max(left,18),min(right,23)
+    if not temporal_anchor(activity) and re.search('登山|登顶|徒步山路',activity.title) and not re.search('夜游|夜景',activity.title):left,right=max(left,8),min(right,18)
     logistic_day=None
     if not temporal_anchor(activity):
-        if re.search('退房|取行李',activity.title) or STATION_TRANSFER.search(activity.title):logistic_day=leaving.date()
+        arriving=arrival_transfer(activity,journeys)
+        if re.search('退房|取行李',activity.title) or STATION_TRANSFER.search(activity.title):
+            matching_arrivals=[leg.arrival for journey in journeys if journey.recommended for leg in journey.segments
+                               if leg.to_station.removesuffix('站') in activity.title]
+            logistic_day=min(matching_arrivals,key=lambda dt:abs(dt-activity.start)).date() if arriving else leaving.date()
         if re.search('寄存行李|办理入住|酒店入住|入住酒店',activity.title):logistic_day=arrival.date()
-        if STATION_ENTRY.search(activity.title) or STATION_TRANSFER.search(activity.title):
+        if not arriving and (STATION_ENTRY.search(activity.title) or STATION_TRANSFER.search(activity.title)):
             if rail_pair:
                 departures=[s.departure for j in rail_pair for s in j.segments
                             if activity.location.removesuffix('站')==s.from_station.removesuffix('站')]

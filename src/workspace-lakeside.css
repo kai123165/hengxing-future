@@ -1,0 +1,82 @@
+/* The workspace shares the spring landscape, typography and soft green controls. */
+.workspace-floral .workspace-note-icon { position: relative; display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 14px; border: 1px solid #d6e3ca; border-radius: 50%; color: #66834d; background: #f5f9e9; }
+.workspace-note-icon>svg:last-child { position: absolute; right: -4px; top: -4px; fill: #b3ce86; color: #83a35c; }
+.workspace-floral .sidebar-note>button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 15px; padding: 7px 10px; border: 1px solid #d3e2bf; border-radius: 10px; background: #eff6e1; color: #426b35; font-size: 12px; font-weight: 500; }
+.workspace-floral .sidebar-note>button:hover { background: #e4efcf; border-color: #b7cf9a; }
+.live-app.workspace-floral .workspace-header-actions { gap: 16px; }
+.workspace-floral .workspace-home-button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid transparent; border-radius: 99px; color: #5b7562; font-size: 13px; }
+.workspace-floral .workspace-home-button:hover { background: #ffffffd9; border-color: #d6e3cf; }
+.workspace-floral .workspace-home-button>svg { color: #648463; }
+.live-app.workspace-floral .workspace-breadcrumb { gap: 13px; }
+.workspace-breadcrumb>span:nth-child(2) { color: #a7b79e; }
+.workspace-floral .collaboration-view>.execution-visual-tabs,
+.workspace-floral-overlay .collaboration-view>.execution-visual-tabs { gap: 4px; padding: 4px; margin-bottom: 12px; border: 1px solid #ffffffed; border-radius: 15px; background: #fcfff5dc; box-shadow: 0 4px 15px #3b64350d; }
+.workspace-floral .collaboration-view>.execution-visual-tabs button,
+.workspace-floral-overlay .collaboration-view>.execution-visual-tabs button { min-width: 108px; min-height: 36px; padding: 7px 18px; border-radius: 11px; color: #54705b; font-size: 15px; }
+.workspace-floral .collaboration-view>.execution-visual-tabs button.active,
+.workspace-floral-overlay .collaboration-view>.execution-visual-tabs button.active { color: #235c34; background: linear-gradient(135deg, #ebf4d9, #dcebc2); box-shadow: inset 0 1px #ffffffbd, 0 2px 5px #527e3312; font-weight: 600; }
+.workspace-floral .collaboration-view>.execution-visual-tabs button:not(.active):hover,
+.workspace-floral-overlay .collaboration-view>.execution-visual-tabs button:not(.active):hover { background: #f0f5e8; }
+.workspace-floral .execution-inspection { background: #fffff9f5; border-color: #d1dfc3; border-radius: 18px; box-shadow: 0 10px 30px #3d603413; }
+.workspace-floral .execution-inspection>header { font-size: 15px; color: #345b3c; }
+.workspace-floral .execution-inspection>div { color: #5a7351; font-size: 14px; }
+.workspace-floral .execution-inspection time { color: #708465; font-size: 12px; }
+.workspace-floral .execution-detail-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.workspace-floral .execution-detail-list>button { background: #fffff7ed; border-color: #d8e2cc; border-radius: 16px; padding: 20px; }
+.workspace-floral .execution-detail-list>button:hover { border-color: #9dbb81; box-shadow: 0 6px 16px #325b3612; }
+.workspace-floral .execution-detail-list b { font-size: 16px; color: #35633d; }
+.workspace-floral .execution-detail-list p { font-size: 14px; color: #607454; }
+.workspace-floral .execution-detail-list small { font-size: 12px; color: #718367; }
+
+@media screen and (min-width: 1024px) {
+  .workspace-scenery-landscape { filter: saturate(.96) contrast(1.01); }
+  .workspace-scenery-wash { background: linear-gradient(110deg, #f6f8ed33, #f2f8ed0d 62%, #f4f8ed26); }
+  .live-app.workspace-floral .primary-sidebar { width: 236px; padding: 26px 16px 14px; background: linear-gradient(175deg, #fffef8f7, #f5f8f0f2); box-shadow: 6px 0 32px #294b2c0a; border-color: #ffffffe0; }
+  .workspace-floral .primary-sidebar .brand { gap: 11px; margin: 0 5px 34px; }
+  .workspace-floral .primary-sidebar .logo-emblem { width: 42px; height: 42px; background: linear-gradient(135deg, #257451, #0e563e); box-shadow: 0 4px 13px #285c3e20, inset 0 1px #ffffff5c; }
+  .workspace-floral .brand>span:last-child { font-size: 22px; letter-spacing: .02em; }
+  .workspace-floral .brand small { margin-top: 6px; font-size: 8px; letter-spacing: .22em; color: #5e7b67; }
+  .workspace-floral .workspace-label { margin: 0 13px 16px; padding: 0; color: #788878; font-size: 12px; letter-spacing: .04em; }
+  .workspace-floral .workspace-label>svg { color: #a5bb87; }
+  .workspace-floral .primary-sidebar nav { gap: 7px; }
+  .live-app.workspace-floral .primary-sidebar nav>button { min-height: 47px; padding: 12px 16px; gap: 13px; border-radius: 15px; font-size: 15px; color: #4f6c5b; }
+  .live-app.workspace-floral .primary-sidebar nav>button.active { color: #24552d; background: linear-gradient(115deg, #e5efce, #cbdfa9); border: 1px solid #cedfb8; box-shadow: inset 0 1px #ffffffbf, 0 3px 11px #3e67370a; }
+  .live-app.workspace-floral .primary-sidebar nav>button.active>svg { color: #31653b; }
+  .workspace-floral .sidebar-note { margin-top: 26px; padding: 19px 15px; background: linear-gradient(150deg, #ffffffcc, #f7faeee6); border: 1px solid #ffffffef; border-radius: 20px; box-shadow: 0 6px 18px #3e5b3308; }
+  .workspace-floral .sidebar-note b { color: #3d663c; font-size: 14px; line-height: 1.6; }
+  .workspace-floral .sidebar-note p { margin-top: 8px; color: #728461; font-size: 12px; line-height: 1.9; }
+  .workspace-floral .sidebar-bottom>button { min-height: 44px; color: #59715b; font-size: 13px; border-radius: 12px; }
+  .workspace-floral .sidebar-bottom>button:hover { background: #eaf2df; }
+  .live-app.workspace-floral .site-header { min-height: 64px; height: 64px; padding-inline: 30px; background: #fffef5d9; border-color: #ffffffa8; }
+  .workspace-floral .site-header b { font-size: 15px; color: #2c533b; }
+  .live-app.workspace-floral .workspace-breadcrumb { font-size: 14px; color: #71856f; }
+  .workspace-floral .mock-badge { padding: 8px 13px; border: 1px solid #d4dfc9; background: #fffff9c9; color: #527647; font-size: 12px; }
+  .workspace-floral .mock-badge i { width: 6px; height: 6px; background: #5a9655; }
+  .live-app.workspace-floral .feature-page { padding: 23px 32px 36px; }
+  .live-app.workspace-floral .collaboration-page { background: transparent; backdrop-filter: none; }
+  .workspace-floral .collaboration-view { max-width: 1480px; }
+  .workspace-floral-overlay .run-overlay-body { padding-top: 23px; }
+}
+@media screen and (min-width: 1024px) and (max-width: 1280px) {
+  .live-app.workspace-floral .primary-sidebar { width: 208px; padding-inline: 12px; }
+  .workspace-floral .brand>span:last-child { font-size: 20px; }
+  .workspace-floral .primary-sidebar nav>button { padding-inline: 12px; }
+  .live-app.workspace-floral .feature-page { padding-inline: 24px; }
+  .workspace-floral .workspace-home-button { padding-inline: 8px; }
+}
+@media screen and (min-width: 1024px) and (max-height: 880px) {
+  .workspace-floral .sidebar-note { display: none; }
+  .workspace-floral .primary-sidebar nav { gap: 5px; }
+  .workspace-floral .primary-sidebar .brand { margin-bottom: 27px; }
+  .live-app.workspace-floral .feature-page { padding-top: 20px; }
+}
+@media (max-width: 800px) {
+  .workspace-floral .execution-detail-list { grid-template-columns: minmax(0, 1fr); }
+  .workspace-floral .execution-detail-list>button { padding: 17px; }
+}
+@media (max-width: 650px) {
+  .live-app.workspace-floral .site-header>.workspace-header-actions { display: flex; gap: 6px; }
+  .workspace-floral .workspace-home-button { display: none; }
+  .workspace-floral .collaboration-page { padding: 18px 12px 24px; }
+  .workspace-floral .collaboration-view>.execution-visual-tabs button { font-size: 14px; min-width: 100px; }
+}

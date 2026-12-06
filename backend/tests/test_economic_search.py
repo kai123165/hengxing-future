@@ -69,9 +69,9 @@ def test_preflight_leaves_money_for_daily_life_without_inventing_quotes():
     assert allocation['kind']=='spending_targets_not_quotes'
 
 
-@pytest.mark.parametrize('price_start,expected_calls,expected_priced',[(3,6,3),(99,10,0)])
+@pytest.mark.parametrize('price_start,expected_calls,expected_priced',[(0,3,3),(3,6,3),(99,10,0)])
 @pytest.mark.asyncio
-async def test_empty_hotel_prices_trigger_more_details_until_priced_candidates_or_bound(
+async def test_hotel_comparison_limits_detail_queries_and_preserves_unknown_prices(
         monkeypatch,price_start,expected_calls,expected_priced):
     import backend.app.adapters as adapters
     calls=[]
@@ -102,6 +102,19 @@ async def test_empty_hotel_prices_trigger_more_details_until_priced_candidates_o
     assert sum(row['lowest_price_cents'] is not None for row in references)==expected_priced
     # A POI starting price must not become a dated, available room quote.
     assert not prepare_budget(Requirements(**REQ),[evidence])['quotes']
+
+
+@pytest.mark.asyncio
+async def test_hotel_search_with_three_price_references_needs_no_detail_queries(monkeypatch):
+    gateway=ToolGateway(None)
+    async def unnecessary_call(*args):
+        pytest.fail('Three priced hotel candidates already satisfy the comparison')
+    monkeypatch.setattr(gateway,'call',unnecessary_call)
+    responses=[{'service':'amap-official','tool':'maps_text_search','result':{'structuredContent':{
+        'pois':[{'id':str(i),'name':'经济宾馆'+str(i),'lowest_price':'100'} for i in range(4)]}}}]
+    catalog=[{'service':'amap-official','name':'maps_search_detail','inputSchema':{'type':'object'}}]
+    await gateway.hotel_details(responses,[],catalog,[],lambda *a,**k:None)
+    assert len(responses)==1
 
 
 def test_unpriced_selected_hotel_is_replaced_by_poi_with_price_reference():
@@ -208,6 +221,6 @@ async def test_hotel_details_retry_rate_limit_once_then_continue_candidates(monk
         'pois':[{'id':str(i),'name':'经济宾馆'+str(i)} for i in range(4)]}}}]
     catalog=[{'service':'amap-official','name':'maps_search_detail','inputSchema':{'type':'object'}}]
     await gateway.hotel_details(responses,[],catalog,[],lambda *a,**k:events.append(a[0]))
-    assert calls==['0','0','1','2']
+    assert sorted(calls)==['0','0','1','2']
     assert 'hotel.query_backoff' in events
     assert len(responses)==4

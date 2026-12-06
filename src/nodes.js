@@ -8,6 +8,9 @@ export const nodes = [
   {id:'weather',alias:'晴岚',name:'天气查询官',label:'高德 MCP',kind:'agent'},
   {id:'spots',alias:'山海',name:'景点查询官',label:'高德 / 门票联网查询',kind:'agent'},
   {id:'food',alias:'知味',name:'餐饮查询官',label:'高德周边 / 餐饮分析',kind:'agent'},
+  {id:'knowledge',alias:'知源',name:'知识检索官',label:'本地城市资料 / 静态知识证据',kind:'agent'},
+  {id:'rental',alias:'小驰',name:'租车查询官',label:'高德 MCP / 门店和取还车接驳',kind:'agent'},
   {id:'validator',alias:'明鉴',name:'Validator',label:'独立预算 · 时间 · 资源校验',kind:'validator'},
+  {id:'semantic_reviewer',alias:'知微',name:'Semantic Reviewer',label:'用户意图 · 叙事一致性 · 语义矛盾复核',kind:'validator'},
   {id:'output',name:'路书输出',label:'由 Supervisor 渲染 Markdown',kind:'output'},
 ];

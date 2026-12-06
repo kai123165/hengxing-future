@@ -25,6 +25,7 @@ PUBLIC={
  'EXECUTION_TIMEOUT':'查询超时，重试后仍未完成，请稍后重试。',
  'EXECUTION_CONNECTION_LOST':'查询连接意外中断，已保留出行条件和查询结果，请重试。',
  'PLAN_FORMAT_INVALID':'行程方案的结构未通过校验，自动校正后仍未成功，请重试。',
+ 'NARRATIVE_FORMAT_INVALID':'详细攻略正文未通过完整性校验，已保留查询和排程结果，请重试。',
 }
 class ExecutionError(RuntimeError):
     def __init__(self,code,node=None,task_id=None,tool=None,diagnostic=None):

@@ -34,7 +34,8 @@ try{
  setup(['calculation','budget']);await page.reload({waitUntil:'networkidle'});card=page.getByRole('region',{name:'冲突处理'});await expect(card).toContainText('数量错误');
  assert.equal(await page.getByLabel('新的总预算（元）',{exact:true}).count(),0);
  setup(['schedule']);run.question.requires_user=false;await page.reload({waitUntil:'networkidle'});
- assert.equal(await page.getByRole('region',{name:'冲突处理'}).count(),0);
+ card=page.getByRole('region',{name:'冲突处理'});await expect(card).toBeVisible();
+ await expect(card.getByRole('button',{name:'按原日期重排时间'})).toBeVisible();
  assert.deepEqual(errors,[]);
  console.log('Category-specific conflict reasons/actions, blank budget field, lower-budget rejection, mixed conflicts and mobile layout passed.');
 }finally{await browser.close()}

@@ -35,6 +35,23 @@ def test_old_draft_or_unrecognized_message_never_authorizes_card(monkeypatch,dec
         s=r.json();assert s['requirements_draft']==KNOWN and s.get('trip_card') is None
         assert s['messages'][-1]['kind']=='chat' and s.get('requirements') is None
 
+def test_intake_merge_keeps_messages_written_while_waiting_for_destination(monkeypatch):
+    route(monkeypatch,intent='trip_planning',planning_action='start',planning_evidence='我想去青岛旅行',requirements=KNOWN)
+    async def collect_later(session,result,message_id,today):
+        main.store.message(session['id'],'assistant','并发写入的助手消息',kind='chat')
+        session['requirements_draft']={**KNOWN}
+        session['collecting_requirements']=True
+        return None,'还需要确认返程日期。'
+    monkeypatch.setattr(main,'collect_trip',collect_later)
+    with TestClient(main.app) as c:
+        id=seed(c)
+        s=c.post('/api/sessions/'+id+'/messages',json={'text':'我想去青岛旅行'}).json()
+        texts=[m['text'] for m in s['messages']]
+        assert '并发写入的助手消息' in texts
+        assert s['messages'][-1]['kind']=='trip_options'
+        assert s['requirements_draft']==KNOWN
+
+
 def test_recall_budget_answers_exact_saved_value_without_mutation(monkeypatch):
     route(monkeypatch,intent='trip_question',recall_fields=['budget_cents','people','rooms'])
     async def unexpected(*args):raise AssertionError('Exact recall must not ask the model to re-infer amounts')

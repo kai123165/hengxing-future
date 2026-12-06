@@ -61,6 +61,45 @@ def test_unresolvable_internal_problem_keeps_specific_diagnostic(monkeypatch):
         assert '1500' in run['failure']['message']
         assert c.get('/api/sessions/'+sid).json()['messages'][-1]['text']==run['failure']['message']
         assert any(e['event_type']=='plan.repair_exhausted' for e in run['events'])
+        async def route(*args,**kwargs):
+            assert args[1]['memory']['validation_conflict']['text']==run['failure']['message']
+            return {'intent':'conflict_question'}
+        monkeypatch.setattr(main.model,'json',route)
+        for question in ('为什么失败了','帮我解释一下这份安排'):
+            reply=c.post(f'/api/sessions/{sid}/messages',json={'text':question}).json()['messages'][-1]
+            assert reply['run_id']==run['id'] and reply['text']==run['failure']['message']
+
+
+def test_unverified_round_trip_stops_before_planning_and_preserves_query_result(monkeypatch):
+    from backend.app.railway import normalize
+    from backend.app.store import uid,now
+    from backend.tests.test_railway import train
+
+    async def execute(assignment,req,emit):
+        evidence_id=uid();stamp=now()
+        if assignment['capability']!='traffic':
+            return Evidence(id=evidence_id,source_type='simulated',provider='fixture',queried_at=stamp)
+        day=str(req.departure)
+        first=train(start='09:00',end='11:00',dest='天津西',day=day)
+        second=train(code='G743',start='12:00',end='14:00',origin='天津南',day=day)
+        journeys=normalize([{'ticketList':[first,second]}],'outbound',day,evidence_id,stamp)
+        return Evidence(id=evidence_id,source_type='real',provider='railway-12306',queried_at=stamp,
+            values={'railway':{'journeys':[journey.model_dump(mode='json') for journey in journeys],
+                              'notes':['去程查到班次，但换乘余量未满足当前规划条件。']}})
+
+    async def unnecessary_plan(*args,**kwargs):
+        raise AssertionError('An unverified rail round trip must stop before synthesis')
+
+    monkeypatch.setattr(main.coordinator.scheduler.engine.gateway,'execute',execute)
+    monkeypatch.setattr(main.coordinator.supervisor,'plan',unnecessary_plan)
+    with TestClient(main.app) as client:
+        sid=client.post('/api/sessions').json()['id']
+        created=client.post(f'/api/sessions/{sid}/runs',json={'requirements':REQ,'request_id':'unverified-rail'}).json()
+        run=wait(client,created['id'])
+        assert run['status']=='failed' and run['failure']['code']=='RAIL_ROUND_TRIP_UNAVAILABLE'
+        assert not run['plans'] and run['quality_metrics']['model_calls']==0
+        assert '换乘余量未满足' in run['failure']['message']
+        assert any(e.get('run_id')==run['id'] and e['provider']=='railway-12306' for e in main.store.list('evidence'))
 
 
 def test_train_conflict_runs_deterministic_schedule_before_another_model_call(monkeypatch):
@@ -100,6 +139,6 @@ def test_train_conflict_runs_deterministic_schedule_before_another_model_call(mo
         assert any(e['event_type']=='schedule.solved' for e in run['events'])
         latest=max(run['plans'],key=lambda record:record['plan']['version'])
         items={a['id']:a for a in latest['plan']['activities']}
-        assert items['waiting']['location']=='苏州北站' and items['waiting']['transfer_minutes']==0
-        assert items['transfer']['end']<=items['waiting']['start']<items['waiting']['end']<=items['rail']['start']
+        assert 'waiting' not in items
+        assert items['transfer']['end']<=items['rail']['start']
         assert items['rail']['start']==journey(Requirements(**REQ)).segments[0].departure.isoformat()

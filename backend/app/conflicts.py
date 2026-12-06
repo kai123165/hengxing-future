@@ -29,6 +29,12 @@ def describe_activity(a):
 def explain_issue(issue,plan,req,report):
     code=issue.get('code','');detail=str(issue.get('detail',''))
     activities=plan.get('activities',[]);costs=plan.get('costs',[])
+    if code=='SCHEDULE_INFEASIBLE':
+        fixed=[a for a in activities if a.get('rail_segment_id') or a.get('driving_journey_id') or a.get('fixed_time')]
+        names='、'.join('「'+a.get('title','固定安排')+'」' for a in fixed[:3])
+        return '当前主要行程与固定时间无法衔接'+('，涉及'+names if names else '')+'。需要重新选择路线或调整可选游览，再核对交通与预约。'
+    if code=='SCHEDULE_SEARCH_LIMIT':
+        return '本轮尚未算出可衔接的主线安排，需要继续搜索或减少可选点位。'
     activity=next((a for a in activities if a.get('id')==detail or detail.startswith(str(a.get('id'))+' ')),None)
     if code=='BUDGET_EXCEEDED':
         total=report.get('total_cents',0);budget=req.get('budget_cents',0)
@@ -138,7 +144,8 @@ def latest_plan(store,run_id):
             if record['run_id']==run_id:return record
         except KeyError:
             pass
-    row=store.db.execute("SELECT data FROM records WHERE kind='plans' AND json_extract(data,'$.run_id')=? ORDER BY CAST(json_extract(data,'$.plan.version') AS INTEGER) DESC LIMIT 1",(run_id,)).fetchone()
+    with store.lock:
+        row=store.db.execute("SELECT data FROM records WHERE kind='plans' AND json_extract(data,'$.run_id')=? ORDER BY CAST(json_extract(data,'$.plan.version') AS INTEGER) DESC LIMIT 1",(run_id,)).fetchone()
     if not row:return None
     import json
     return json.loads(row[0])
@@ -152,12 +159,20 @@ def public_question(store,run):
     return {**question,**build_question(report,(record or {}).get('plan'),run.get('requirements'),question.get('repairs',3))}
 
 def last_conflict_run(store,session,active=None):
-    if active and active.get('question'):return active
+    if active and (active.get('question') or (active.get('failure') or {}).get('message')):
+        return active
     for message in reversed(session.get('messages',[])):
-        if message.get('kind')=='negotiation' and message.get('run_id'):
-            try:return store.get('runs',message['run_id'])
+        if message.get('kind') in ('negotiation','run_failure') and message.get('run_id'):
+            try:run=store.get('runs',message['run_id'])
             except KeyError:continue
+            if run.get('question') or (run.get('failure') or {}).get('message'):
+                return run
     return None
+
+def conflict_reply(store,run):
+    if run is None:return None
+    question=public_question(store,run)
+    return question['text'] if question else run['failure']['message']
 
 def is_conflict_followup(text):
     if len(text)>100 or re.search('改成|改为|修改|调整|增加|减少|降低|提高|改到|换成|改期|重新安排|重排|重试|取消|继续规划',text):return False

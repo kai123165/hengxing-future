@@ -8,27 +8,34 @@ from fastapi.responses import StreamingResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict, ValidationError
 from typing import Literal
-from .contracts import DestinationLocation, Requirements, RequirementsDraft, WeatherQuery, RouteDecision, ToolConfig, DOMAINS, TrainQueryDraft, ServiceQuery, QueryRequest
+from .contracts import DestinationLocation, Requirements, RequirementsDraft, WeatherQuery, RouteDecision, ToolConfig, TrainQueryDraft, ServiceQuery, QueryRequest, TaskCapability
 from .store import Store, uid, now
 from .adapters import CloudModel, ToolGateway, discover
 from .supervisor import Supervisor
 from .scheduler import Scheduler, Registry, Engine
 from .coordinator import Coordinator, TERMINAL
-from .intake import interpret, collect, trip_location_issue
+from .intake import interpret, collect, trip_location_issue, province_recommendation
+from .intent_adaptation import trace as intent_trace, pace as intent_pace, requirement_notes
 from .conversation import context, history, planning_requested, recall_reply, attach_trip_card, status_reply, memory_view
-from .conflicts import public_question,last_conflict_run,is_conflict_followup,session_view
+from .conflicts import public_question,last_conflict_run,conflict_reply,is_conflict_followup,session_view
 
 load_dotenv(Path(__file__).resolve().parents[2]/'.env')
 data=Path(os.getenv('TRAVEL_DATA_DIR',Path(__file__).resolve().parents[1]/'data'))
 store=Store(data/'travel.sqlite3')
 model=CloudModel(); registry=Registry(store)
 coordinator=Coordinator(store,Supervisor(model),Scheduler(Engine(ToolGateway(model),str(data/'checkpoints.sqlite3')),registry))
+from .evolution_runner import EvolutionLab
+async def evaluation_idle():
+    while coordinator.jobs:
+        await asyncio.gather(*(asyncio.shield(task) for task in list(coordinator.jobs.values())),return_exceptions=True)
+evolution_lab=EvolutionLab(store,model,evaluation_idle)
 locks={}
 
 def lock(id): return locks.setdefault(id,asyncio.Lock())
 
 async def verify_destination(session, destination):
-    if not destination or trip_location_issue(None,destination):return None,None
+    if not destination:return None,None
+    destination=province_recommendation(destination)[0] or destination
     cached=session.get('destination_resolution')
     if cached and cached['input_name']==destination:return DestinationLocation.model_validate(cached),None
     from .destinations import resolve_destination
@@ -38,9 +45,11 @@ async def verify_destination(session, destination):
 async def collect_trip(session,result,message_id,today):
     existing=session.get('requirements_draft') or session.get('requirements') or {}
     destination=(result.requirements.destination if result.requirements else None) or existing.get('destination')
-    location,issue=await verify_destination(session,destination)
+    override,note=province_recommendation(destination) if destination else (None,'')
+    location,issue=await verify_destination(session,override or destination)
     session['destination_resolution']=location.model_dump(mode='json') if location else None
-    return collect(session,result,message_id,today,location=location,destination_issue=issue)
+    return collect(session,result,message_id,today,location=location,destination_issue=issue,
+        destination_override=override,destination_note=note)
 
 @asynccontextmanager
 async def lifespan(app):
@@ -54,13 +63,22 @@ async def lifespan(app):
         if run['status'] not in TERMINAL:
             run['status']='failed'; store.put('runs',run)
             store.emit(run['id'],'run.failed','scheduler','failed','后端已重启，上次执行中断，请重新运行')
+    for job in store.list('evolution_jobs'):
+        if job['status'] in ('queued','running'):
+            job.update(status='interrupted',finished_at=now());store.put('evolution_jobs',job)
+    for auto in store.list('evolution_auto_runs'):
+        if auto['status'] in ('submitted','evaluating'):
+            auto.update(status='interrupted',finished_at=now());store.put('evolution_auto_runs',auto)
     yield
     tasks=list(coordinator.jobs.values())
     for task in tasks: task.cancel()
     if tasks: await asyncio.gather(*tasks,return_exceptions=True)
+    await evolution_lab.close()
     await coordinator.scheduler.engine.close()
 
 app=FastAPI(title='衡行未来 API',lifespan=lifespan)
+from .evolution_api import router as evolution_router
+app.include_router(evolution_router(store,evolution_lab,history_only=True))
 
 @app.middleware('http')
 async def local_guard(request,call_next):
@@ -98,12 +116,21 @@ async def transcribe(request:Request):
     return await transcribe_audio(bytes(data))
 
 @app.get('/api/sessions')
-def sessions(summary:bool=False):
+def sessions(summary:bool=False,roadbooks:bool=False):
     legacy={r['session_id'] for r in store.list('runs') if r.get('mode')=='demo'}
     items=[s for s in store.list('sessions') if s['id'] not in legacy]
     if not summary: return items
+    facts = store.roadbook_summaries({
+        message['plan_id'] for session in items for message in session['messages']
+        if message.get('kind')=='report' and message.get('plan_id')
+    }) if roadbooks else {}
+    def report_summary(message):
+        result={k:(v[:120] if k=='text' else v) for k,v in message.items() if k in ('id','role','text','kind','plan_id','created_at')}
+        if message.get('plan_id') in facts:
+            result['roadbook']=facts[message['plan_id']]
+        return result
     return [dict(id=s['id'],title=s['title'],created_at=s['created_at'],run_id=s.get('run_id'),message_count=len(s['messages']),
-        messages=[{k:(v[:120] if k=='text' else v) for k,v in m.items() if k in ('id','role','text','kind','plan_id','created_at')} for m in s['messages'] if m.get('kind')=='report']) for s in items]
+        messages=[report_summary(m) for m in s['messages'] if m.get('kind')=='report']) for s in items]
 @app.post('/api/sessions')
 def create(): return store.put('sessions',dict(id=uid(),title='新的旅行对话',created_at=now(),messages=[],requirements=None,run_id=None,trip_card=None,trip_focus=False))
 @app.get('/api/sessions/{id}')
@@ -140,6 +167,11 @@ async def delete_session(id:str):
         if saver is not None:
             for thread in threads:await saver.adelete_thread(thread)
         store.delete_session(id)
+        from .repair_memory import export_local
+        try:
+            export_local(store)
+        except OSError:
+            pass
         return {'deleted':True,'session_id':id}
 
 class Message(BaseModel):
@@ -160,9 +192,8 @@ async def message(id:str,body:Message):
         if is_conflict_followup(body.text):
             source=last_conflict_run(store,latest,active)
             if source:
-                question=public_question(store,source)
                 latest['last_route']={'intent':'conflict_question','planning_action':'none'};store.put('sessions',latest)
-                store.message(id,'assistant',question['text'],kind='conflict',run_id=source['id'])
+                store.message(id,'assistant',conflict_reply(store,source),kind='conflict',run_id=source['id'])
                 return session_view(store,store.get('sessions',id))
         if active and active.get('question'):active={**active,'question':public_question(store,active)}
         result=await interpret(model,latest,body.text,current,active,saved_plan)
@@ -170,9 +201,17 @@ async def message(id:str,body:Message):
         # changing state so its messages and report are never overwritten.
         latest=store.get('sessions',id)
         active=store.get('runs',latest['run_id']) if latest.get('run_id') else None
+        if (result and result.intent == 'needs_clarification' and result.trip_clarification
+                and result.planning_evidence.strip() and result.planning_evidence.strip() in body.text):
+            latest['intent_trace'] = intent_trace(body.text, result)
+            latest['last_route'] = {'intent': result.intent, 'planning_action': 'none'}
+            store.put('sessions', latest)
+            store.message(id, 'assistant', result.trip_clarification, kind='chat')
+            return session_view(store, store.get('sessions', id))
         is_trip=planning_requested(result,latest,body.text)
         latest['trip_card']=None
         latest['query_card']=None
+        latest['intent_trace']=intent_trace(body.text,result)
         latest['trip_focus']=is_trip
         latest['last_route']={'intent':result.intent if result else 'chat','planning_action':result.planning_action if is_trip else 'none'}
         store.put('sessions',latest)
@@ -181,7 +220,19 @@ async def message(id:str,body:Message):
                 await coordinator.command(active['id'],'cancel')
                 latest=store.get('sessions',id)
             req,reply=await collect_trip(latest,result,m['id'],current)
-            store.put('sessions',latest)
+            saved=store.get('sessions',id)
+            for key in ('requirements_draft','requirement_sources','intent_requirement_quotes','collecting_requirements','requirements',
+                        'pending_question','requirement_version','destination_resolution'):
+                if key in latest: saved[key]=latest[key]
+            draft=saved.get('requirements_draft') or {}
+            trace=intent_trace(body.text,result)
+            if not trace['destination']['input'] and draft.get('destination'):
+                trace['destination'].update(input=draft['destination'], normalized=draft['destination'])
+            saved['intent_trace']={**trace,
+                'preferences_after':list(draft.get('preferences') or []),
+                'requirements':requirement_notes(draft,result,body.text,trace['destination'],saved),
+                'pace':intent_pace(draft.get('preferences'),draft.get('hard_constraints'))}
+            store.put('sessions',saved)
             attach_trip_card(store,id,reply,'confirm' if req else 'trip_options')
         elif result and result.intent=='cancel_planning':
             if active and active['status'] not in TERMINAL:await coordinator.command(active['id'],'cancel')
@@ -189,8 +240,8 @@ async def message(id:str,body:Message):
             store.message(id,'assistant','已停止旅行规划。之前说过的条件仍保存在这段对话中，我们可以继续聊其他话题。',kind='chat')
         elif result and result.intent=='conflict_question':
             source=last_conflict_run(store,latest,active)
-            question=public_question(store,source) if source else None
-            store.message(id,'assistant',question['text'] if question else '这段对话中还没有保存具体的冲突诊断，暂时无法判断原因。',kind='conflict')
+            reply=conflict_reply(store,source) or '这段对话中还没有保存具体的冲突诊断，暂时无法判断原因。'
+            store.message(id,'assistant',reply,kind='conflict',run_id=source['id'] if source else None)
         elif result and result.intent=='run_status_query':
             store.message(id,'assistant',status_reply(active),kind='chat')
         elif result and result.intent=='trip_question' and result.recall_fields:
@@ -283,10 +334,19 @@ async def select_requirements(id:str,body:RequirementsSelection):
         values=body.values.model_dump(mode='json',exclude_none=True)
         labels={'origin':'出发地','destination':'目的地','transport_mode':'交通方式','departure':'出发日期','returning':'返程日期','people':'人数','rooms':'房间数','budget_cents':'总预算'}
         summary='已选择：'+'，'.join(labels[k]+' '+(f'{v/100:g} 元' if k=='budget_cents' else {'rail':'公共交通（铁路）','driving':'自驾'}.get(v,str(v))) for k,v in values.items() if k in labels)
+        if 'rental_car' in values:summary+='，'+('需要租车' if values['rental_car'] else '不需要租车')
         m=store.message(id,'user',summary)
         s=store.get('sessions',id)
         today=datetime.now(timezone(timedelta(hours=8))).date().isoformat()
-        req,reply=await collect_trip(s,RouteDecision(intent='trip_change',requirements=body.values),m['id'],today)
+        decision=RouteDecision(intent='trip_change',requirements=body.values)
+        req,reply=await collect_trip(s,decision,m['id'],today)
+        trace=intent_trace(summary,decision)
+        draft=s.get('requirements_draft') or {}
+        trace.update(planning_action='update', guard_ok=True,
+                     preferences_after=draft.get('preferences') or [],
+                     pace=intent_pace(draft.get('preferences'),draft.get('hard_constraints')),
+                     requirements=requirement_notes(draft,decision,summary,trace['destination'],s))
+        s['intent_trace']=trace
         store.put('sessions',s)
         attach_trip_card(store,id,reply,'confirm' if req else 'trip_options')
         return store.get('sessions',id)
@@ -303,25 +363,28 @@ def launch(id,req,request_id,retry_context=None):
     for r in store.list('runs'):
         if r['session_id']==id and r['request_id']==request_id: return r
     if s.get('run_id') and store.get('runs',s['run_id'])['status'] not in TERMINAL: raise HTTPException(409,'已有运行，请等待或取消')
+    if city:=province_recommendation(req.destination)[0]:req.destination=city
     if issue:=trip_location_issue(req.origin,req.destination):raise HTTPException(422,issue)
     if req.departure<datetime.now(timezone(timedelta(hours=8))).date(): raise HTTPException(422,'请选择当前或未来的出行日期')
     if not health()['model_configured']: raise HTTPException(409,'请先配置云端模型环境变量')
     req.confirmed=True
     old=s.get('requirements')
     prior_req=store.get('runs',s['run_id']).get('requirements') if s.get('run_id') else None
-    if not retry_context and prior_req and prior_req.get('budget_cents')!=req.budget_cents:
-        ignored={'confirmed','version','source_message_ids','budget_cents'}
-        if {k:v for k,v in prior_req.items() if k not in ignored}==req.model_dump(mode='json',exclude=ignored):
+    if not retry_context and prior_req:
+        from .continuation import compatible
+        if compatible(prior_req, req.model_dump(mode='json')):
             from .conflicts import latest_plan
             record=latest_plan(store,s['run_id'])
             if record:retry_context={'source_run_id':s['run_id'],'source_plan_id':record['id'],'issues':[i for i in record['validation']['issues'] if i['status']=='fail']}
-    if old and {k:v for k,v in old.items() if k not in ('confirmed','version','source_message_ids')} != req.model_dump(mode='json',exclude={'confirmed','version','source_message_ids'}): req.version=old['version']+1
+    if old and {k:v for k,v in {'rental_car':False,**old}.items() if k not in ('confirmed','version','source_message_ids')} != req.model_dump(mode='json',exclude={'confirmed','version','source_message_ids'}): req.version=old['version']+1
     s['requirements']=req.model_dump(mode='json')
     s['destination_resolution']=req.destination_location.model_dump(mode='json') if req.destination_location else None
     s['confirmed_requirements']=s['requirements'].copy()
     s['trip_card']=None
     s['trip_focus']=False
-    s['requirements_draft']={k:v for k,v in s['requirements'].items() if k in ('origin','destination','departure','returning','people','rooms','budget_cents','preferences','hard_constraints')}
+    s['requirements_draft']={k:v for k,v in s['requirements'].items() if k in RequirementsDraft.model_fields}
+    from .acceptance import compile_criteria
+    s['acceptance_criteria']=compile_criteria(req)
     s['collecting_requirements']=False
     s['pending_question']=None
     s['requirement_version']=req.version
@@ -329,6 +392,8 @@ def launch(id,req,request_id,retry_context=None):
     run=dict(id=uid(),session_id=id,requirements=s['requirements'],status='created',mode='live',request_id=request_id,created_at=now(),tool_snapshot=store.list('tools'),simple=False)
     from .platform import snapshot
     run['platform_snapshot']=snapshot(store)
+    from .evolution import active_policy
+    run['execution_policy']=active_policy(store,req.transport_mode)
     run['agent_memory_epoch']=s.get('agent_memory_epoch')
     if retry_context:run['retry_context']=retry_context
     store.put('runs',run); s['run_id']=run['id']; store.put('sessions',s); coordinator.start(run)
@@ -352,6 +417,7 @@ async def start(id:str,body:Start):
         session=store.get('sessions',id)
         for previous in store.list('runs'):
             if previous['session_id']==id and previous['request_id']==body.request_id:return previous
+        if city:=province_recommendation(req.destination)[0]:req.destination=city
         if issue:=trip_location_issue(req.origin,req.destination):raise HTTPException(422,issue)
         req.destination=req.destination.strip()
         location,issue=await verify_destination(session,req.destination)
@@ -434,25 +500,48 @@ async def events(id:str,request:Request,after:int=0,compact:bool=False):
             yield ': heartbeat\n\n'; await asyncio.sleep(.3)
     return StreamingResponse(stream(),media_type='text/event-stream',headers={'Cache-Control':'no-cache','X-Accel-Buffering':'no'})
 @app.get('/api/plans/{id}')
-def plan(id:str):
+def plan(id:str,route_view:bool=False):
     record=store.get('plans',id)
     version=record.get('document_format_version',1)
-    if record.get('markdown') and (version<7 or not record.get('map_data')):
+    from .report import DOCUMENT_FORMAT_VERSION
+    if record.get('markdown') and (version<DOCUMENT_FORMAT_VERSION or not record.get('map_data')):
         from .contracts import Plan,Evidence
         from .report import render,render_simple,build_map_data
         parsed=Plan.model_validate(record['plan'])
         evidence=[Evidence.model_validate(e) for e in store.list('evidence') if e.get('run_id')==record['run_id']]
         if version<4:
             record['markdown']=render(parsed,record['validation'],evidence,enforce_quality=False)
+        elif version<DOCUMENT_FORMAT_VERSION:
+            from .report import refresh_source_section,refresh_rail_sections
+            record['markdown']=refresh_source_section(record['markdown'],evidence)
+            record['markdown']=refresh_rail_sections(record['markdown'],parsed)
         if version<6 and not record.get('simple_markdown'):
             record['simple_markdown']=render_simple(parsed,record.get('validation',{}),evidence,enforce_quality=False)
         if not record.get('map_data'):
             record['map_data']=build_map_data(parsed,record.get('validation',{}),evidence)
-        record['document_format_version']=7
+        record['document_format_version']=max(version,DOCUMENT_FORMAT_VERSION)
         store.put('plans',record)
+    if route_view and record.get('map_data'):
+        from .report import route_map_snapshot
+        evidence=[e for e in store.list('evidence') if e.get('run_id')==record['run_id']]
+        if record.get('plan'):
+            from .contracts import Plan,Evidence
+            from .route_itinerary import build_route_itinerary
+            route_data=build_route_itinerary(Plan.model_validate(record['plan']),record.get('validation',{}),[Evidence.model_validate(e) for e in evidence])
+        else:route_data=route_map_snapshot(record['map_data'],evidence)
+        return record|{'route_map_data':route_data}
     return record
 @app.get('/api/plans/{id}/markdown')
 def markdown(id:str): return PlainTextResponse(plan(id).get('markdown','方案未通过校验，无可交付路书'))
+
+from .route_map import RouteMapResolver
+route_map_resolver=RouteMapResolver(store,ToolGateway(model))
+
+@app.post('/api/plans/{id}/route-map/resolve')
+async def resolve_route_map(id:str):
+    record=plan(id,route_view=True)
+    return await route_map_resolver.resolve(record.get('route_map_data') or record.get('map_data'))
+
 @app.get('/api/plans/{id}/simple-markdown')
 def simple_markdown(id:str): return PlainTextResponse(plan(id).get('simple_markdown','方案未通过校验，无可交付简化版路书'))
 
@@ -461,15 +550,16 @@ def plan_quality(id:str):
     record=store.get('plans',id)
     return dict(plan_id=id,available=bool(record.get('quality')),quality=record.get('quality'),validation=record.get('validation'))
 @app.get('/api/agents')
-def agents(capability:Literal['traffic','hotel','weather','spots','food']|None=None,enabled_only:bool=False):
+def agents(capability:TaskCapability|None=None,enabled_only:bool=False):
     from .platform import seed
     seed(store);result=[]
     for a in store.list('platform_agents'):
         if a['role']!='specialist' or capability and capability not in a['capabilities'] or enabled_only and not a['enabled']:continue
         from .adapters import tool_catalog
         domains=[capability] if capability else a['capabilities']
-        tools=[t['id'] for t in store.list('tools') if t['enabled'] and t['status']=='connected' and t['allowed_tools'] and any(d in t['capabilities'] and tool_catalog(d,[t]) for d in domains) and (not a['tool_ids'] or t['id'] in a['tool_ids'])]
-        result.append(dict(id=a['id'],name=a['name'],version=a['version'],enabled=a['enabled'],capabilities=a['capabilities'],tools=tools,available=a['enabled'] and bool(tools)))
+        from .adapters import tool_capability
+        tools=[t['id'] for t in store.list('tools') if t['enabled'] and t['status']=='connected' and t['allowed_tools'] and any(tool_capability(d) in t['capabilities'] and tool_catalog(d,[t]) for d in domains) and (not a['tool_ids'] or t['id'] in a['tool_ids'])]
+        result.append(dict(id=a['id'],name=a['name'],version=a['version'],enabled=a['enabled'],capabilities=a['capabilities'],tools=tools,available=a['enabled'] and (bool(tools) or 'knowledge' in a['capabilities'])))
     return result
 @app.get('/api/tools')
 def tools(): return store.list('tools')
@@ -492,28 +582,95 @@ async def connect_tool(id:str):
     try:
         t['discovered']=await asyncio.wait_for(discover(t),40); t['status']='connected'
     except Exception:
-        t['status']='error'; t['discovered']=[]
+        t['status']='error'
     store.put('tools',t); return t
+
+class ExperienceAction(BaseModel):
+    expected_revision: int = Field(ge=1)
+
+
+@app.get('/api/experiences')
+def experiences():
+    cases = store.list('experience_cases')
+    validations = {v['id']: v for v in store.list('experience_validations')}
+    versions = store.list('experience_versions')
+    uses = store.list('experience_usage')
+    evaluations = store.list('policy_evaluations')
+    archived = [{
+        'id': policy['id'], 'title': policy['spec']['title'], 'version': policy['version'],
+        'hypothesis': policy['spec']['hypothesis'],
+        'case_ids': policy.get('development_case_ids', []),
+        'observations': [result for evaluation in evaluations if evaluation['candidate_id'] == policy['id']
+                         for result in (evaluation.get('verdict') or {}).get('reasons', [])],
+    } for policy in store.list('execution_policies') if policy.get('parent_id')]
+    return {'records': [{**e, 'revision': e.get('revision', 1),
+                         'source_cases': [c for c in cases if c['experience_id'] == e['id']],
+                         'versions': [v for v in versions if v['experience_id'] == e['id']],
+                         'usage': [u for u in uses if u['experience_id'] == e['id']],
+                         'validation': validations.get(e.get('validation_id'))}
+                        for e in store.list('experiences')],
+            'journal': store.list('repair_journal'), 'archived': archived}
+
+
+@app.get('/api/experiences/document')
+def experience_document():
+    from .repair_memory import markdown
+    return PlainTextResponse(markdown(store), media_type='text/markdown',
+                             headers={'Content-Disposition': 'attachment; filename="repair-experience.md"'})
+
+
+def refresh_experience_document():
+    from .repair_memory import export_local
+    try:
+        export_local(store)
+    except OSError:
+        pass
+
+
+@app.post('/api/experiences/{id}/validate')
+def validate_experience(id: str, body: ExperienceAction):
+    from .experience import validate_and_activate
+    try:
+        result = validate_and_activate(store, id, body.expected_revision)
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from None
+    refresh_experience_document()
+    return result
+
+
+@app.post('/api/experiences/{id}/disable')
+def disable_experience(id: str, body: ExperienceAction):
+    from .experience import set_status
+    try:
+        result = set_status(store, id, body.expected_revision, 'disabled')
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from None
+    refresh_experience_document()
+    return result
+
 
 class KnowledgeEntry(BaseModel):
     province:str=Field(min_length=1,max_length=80,pattern=r'^[^\r\n|#]+$')
     city:str=Field(min_length=1,max_length=80,pattern=r'^[^\r\n|#]+$')
     intro:str=Field(min_length=1,max_length=10000)
     aliases:list[str]=Field(default_factory=list,max_length=30)
+    tags:list[str]=Field(default_factory=list,max_length=12)
+    practical:str=Field(default='',max_length=2000)
 
 def knowledge_record(body):
     province,city,intro=body.province.strip(),body.city.strip(),body.intro.strip()
     if not all((province,city,intro)):raise HTTPException(422,'省份、城市和介绍不能为空')
     from .knowledge import records_from_text
     aliases=records_from_text(f'## {province}\n{city}|介绍')[0]['aliases']
-    return dict(id=province+':'+city,province=province,city=city,intro=intro,aliases=sorted(set([*aliases,*(a.strip() for a in body.aliases if a.strip())])))
+    return dict(id=province+':'+city,province=province,city=city,intro=intro,aliases=sorted(set([*aliases,*(a.strip() for a in body.aliases if a.strip())])),
+        tags=[tag.strip() for tag in body.tags if tag.strip()][:12],practical=body.practical.strip())
 
 @app.get('/api/knowledge')
 def knowledge(q:str='',province:str=''):
-    from .knowledge import managed_records
+    from .knowledge import list_gaps,managed_records
     records=managed_records();query=q.strip().casefold()
-    return dict(total=len(records),custom_count=sum(r['custom'] for r in records),provinces=sorted({r['province'] for r in records}),
-        records=[r for r in records if (not province or r['province']==province) and (not query or query in ' '.join([r['city'],r['province'],r['intro'],*r['aliases']]).casefold())])
+    return dict(total=len(records),custom_count=sum(r['custom'] for r in records),provinces=sorted({r['province'] for r in records}),gaps=list_gaps(),
+        records=[r for r in records if (not province or r['province']==province) and (not query or query in ' '.join([r['city'],r['province'],r['intro'],r.get('practical',''),*r['aliases'],*r.get('tags',[])]).casefold())])
 
 @app.get('/api/knowledge/retrieve')
 def knowledge_retrieve(q:str=''):
@@ -548,10 +705,14 @@ def settings_info():
         provider_host=urlparse(os.getenv('MODEL_BASE_URL','')).hostname or '',
         weather_alerts_configured=bool(os.getenv('QWEATHER_API_HOST') and (os.getenv('QWEATHER_API_KEY') or os.getenv('QWEATHER_JWT'))))
 
-from .platform import AgentSpec,WorkflowSpec,RuntimeSettings,seed as platform_seed,publish as platform_publish,snapshot as platform_snapshot,validate_workflows
+from .platform import AgentSpec,WorkflowSpec,RuntimeSettings,VERIFICATION_AGENTS,seed as platform_seed,publish as platform_publish,snapshot as platform_snapshot,validate_workflows
 
 def platform_body(kind,body):
     if kind=='agent':
+        current = next((agent for agent in store.list('platform_agents') if agent['id'] == body.id), None)
+        current_role = current['role'] if current else None
+        if body.role != current_role and (body.role in VERIFICATION_AGENTS or current_role in VERIFICATION_AGENTS):
+            raise HTTPException(422, '校验与复核成员由系统注册，角色固定')
         known={t['id'] for t in store.list('tools')}
         if not set(body.tool_ids)<=known:raise HTTPException(422,'绑定的工具服务不存在')
     else:
@@ -614,9 +775,11 @@ async def platform_settings(body:RuntimeSettings,expected_version:int):
 @app.post('/api/platform/workflows/{id}/preview')
 def platform_preview(id:str,body:Requirements):
     from .platform import compile_workflow
+    from .rental import attach_task as attach_rental_task
     platform_seed(store);workflow=store.get('platform_workflows',id)
     try:tasks=compile_workflow(workflow,store.list('platform_workflows'),body)
     except ValueError as exc:raise HTTPException(422,str(exc)) from None
+    tasks=attach_rental_task(tasks,body)
     return dict(workflow_version=workflow['version'],runtime_conditions=any(t.guards for t in tasks),tasks=[t.model_dump(exclude={'platform_snapshot'}) for t in tasks])
 
 if Path('dist').exists(): app.mount('/',StaticFiles(directory='dist',html=True),name='frontend')

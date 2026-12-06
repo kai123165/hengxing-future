@@ -75,3 +75,45 @@ async def test_same_name_map_matches_require_qualification():
     assert location is None and '深圳市' in question and '长春市' in question
     location,question=await resolve_destination('广东深圳莲花山公园',configs,Gateway())
     assert question is None and location.district=='福田区' and location.name=='莲花山公园'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('query','poi','city','province'),[
+    ('西湖','杭州西湖风景名胜区','杭州市','浙江省'),
+    ('泰山','泰山风景区','泰安市','山东省'),
+])
+async def test_landmark_name_resolves_to_its_city(query,poi,city,province):
+    class Gateway:
+        async def call(self,configs,call,emit,domain):
+            if call['name']=='maps_text_search':
+                return SimpleNamespace(structuredContent={'pois':[{'id':'poi-1','name':poi,'typecode':'110202'}]})
+            return SimpleNamespace(structuredContent={'id':'poi-1','name':poi,'city':city})
+
+    configs=[{'id':'amap-official','enabled':True,'status':'connected',
+        'allowed_tools':['maps_text_search','maps_search_detail'],
+        'discovered':[{'name':'maps_text_search','inputSchema':{'type':'object'}},
+                      {'name':'maps_search_detail','inputSchema':{'type':'object'}}]}]
+    location,question=await resolve_destination(query,configs,Gateway())
+    assert question is None
+    assert location.input_name==query and location.name==poi
+    assert location.city==city and location.province==province and location.kind=='spot'
+
+
+@pytest.mark.asyncio
+async def test_scenic_parent_wins_over_same_name_district():
+    class Gateway:
+        async def call(self,configs,call,emit,domain):
+            if call['name']=='maps_text_search':
+                return SimpleNamespace(structuredContent={'pois':[
+                    {'id':'scenic','name':'杭州西湖风景名胜区','typecode':'110202'},
+                    {'id':'district','name':'西湖','typecode':'190205'},
+                ]})
+            city='杭州市' if call['arguments']['id']=='scenic' else '南昌市'
+            return SimpleNamespace(structuredContent={'city':city})
+
+    configs=[{'id':'amap-official','enabled':True,'status':'connected',
+        'allowed_tools':['maps_text_search','maps_search_detail'],
+        'discovered':[{'name':'maps_text_search','inputSchema':{'type':'object'}},
+                      {'name':'maps_search_detail','inputSchema':{'type':'object'}}]}]
+    location,question=await resolve_destination('西湖',configs,Gateway())
+    assert question is None and location.name=='杭州西湖风景名胜区' and location.city=='杭州市'

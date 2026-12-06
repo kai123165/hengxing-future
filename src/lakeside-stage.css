@@ -1,0 +1,207 @@
+/* A close, readable collaboration scene; scenery never filters the UI. */
+.lake-stage {
+  position: relative; isolation: isolate; overflow: hidden;
+  border: 1px solid #fffffff0; border-radius: 28px; background: #fffef9f5;
+  color: #294b38; box-shadow: 0 16px 46px #36593817;
+  contain: layout style; container-type: inline-size;
+}
+.lake-stage::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, #fffef90d, #fffef94d 20%, #fffef9d9 36%, #fffef9f2 60%),
+    linear-gradient(180deg, #fffef9b3, #fffef94d 35%, #fffef9f2 80%),
+    url('/images/spring-lake.png') left bottom / auto 150% no-repeat;
+}
+.lake-stage button { font: inherit; cursor: pointer; }
+.lake-stage button:focus-visible { outline: 3px solid #6f9d73; outline-offset: 4px; }
+.lake-stage .mission-heading { padding: 22px 32px 8px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.lake-stage .mission-heading h2 { margin: 0; color: #214735; font-size: clamp(25px, 1.8vw, 32px); line-height: 1.3; font-weight: 650; letter-spacing: .02em; }
+.lake-stage .mission-heading p { color: #637668; font-size: 16px; margin: 6px 0 0; line-height: 1.6; }
+.lake-heading-status { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.lake-team-count { display: flex; align-items: center; gap: 6px; color: #71845f; font-size: 12px; white-space: nowrap; }
+.lake-stage .mission-live {
+  position: relative; display: flex; flex-shrink: 0; align-items: center; gap: 9px;
+  padding: 10px 17px; border: 1px solid #cedeb7; border-radius: 99px; color: #3c722f;
+  background: linear-gradient(135deg, #f7fbe9, #e8f3db); box-shadow: inset 0 1px #ffffff;
+  font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+.lake-stage .mission-live i { width: 8px; height: 8px; border-radius: 50%; background: #7d9b6d; }
+.lake-stage .mission-live>svg { position: absolute; right: -7px; top: -5px; color: #8eb465; fill: #c5d9a1; transform: rotate(-14deg); }
+.lake-stage .mission-live.running i { background: #48a344; animation: lake-breathe 3s ease-in-out infinite; }
+.lake-stage .mission-live.stopped { background: #faf2e8; border-color: #e7d9ca; color: #98764d; }
+.lake-progress { display: flex; max-width: calc(100% - 354px); padding: 8px 45px 5px; margin: 0 0 2px; }
+.lake-progress button { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; flex-direction: column; gap: 8px; padding: 0 5px 9px; color: #78877a; background: none; border: 0; }
+.lake-progress button:not(:last-child)::after { content: ''; height: 2px; position: absolute; top: 9px; left: calc(50% + 15px); right: calc(-50% + 15px); background: #d6ddd4; }
+.lake-progress button.complete::after { background: #5c955e; }
+.lake-step-dot { display: grid; place-items: center; width: 19px; height: 19px; box-sizing: border-box; border: 2px solid #c6d0c5; border-radius: 50%; background: #fffef9; }
+.lake-progress b { font-size: 14px; font-weight: 500; white-space: nowrap; }
+.lake-progress button.complete { color: #376440; }
+.lake-progress button.complete .lake-step-dot { background: #287044; color: white; border-color: #287044; }
+.lake-progress button.current { color: #205b36; }
+.lake-progress button.current .lake-step-dot { border-color: #348347; box-shadow: 0 0 0 4px #dce9d0; }
+.lake-progress button.current b { font-weight: 650; }
+.lake-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 326px; gap: 18px; padding: 0 20px 0 14px; align-items: start; }
+.lake-team-area { min-width: 0; }
+.lake-stage .mission-canvas-scroll { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: auto; scrollbar-width: thin; scrollbar-color: #b9cda9 transparent; }
+.lake-stage .mission-canvas { position: relative; width: 100%; min-width: 920px; height: clamp(540px, 38.5cqw, 570px); }
+.lake-ground { position: absolute; width: 98%; left: 1%; top: 72%; height: 17%; border-radius: 50%; background: radial-gradient(ellipse, #e3ebcba8, #e9efd659 72%, transparent 73%); }
+.lake-leader { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 280px; z-index: 3; text-align: center; }
+.lake-stage .mission-person { display: block; border: 0; padding: 0; background: none; color: #315438; text-align: center; width: 100%; border-radius: 20px; }
+.lake-stage .stage-robot { width: clamp(190px, 14.5cqw, 214px); height: clamp(190px, 14.5cqw, 214px); margin: 0 auto; }
+.lake-stage .robot-body, .lake-stage .robot-head, .lake-character { width: 100%; height: 100%; }
+.lake-character { background-image: url('/images/agents/lake-crew-v1.png'); background-size: 400% 200%; background-repeat: no-repeat; }
+.lake-stage .robot-head { transform-origin: 50% 85%; }
+.lake-stage .robot-body { transform-origin: center bottom; }
+.lake-stage .stage-robot.working .robot-body { animation: lake-robot-float 4.2s ease-in-out infinite; }
+.lake-stage .stage-robot.working .robot-head { animation: lake-robot-nod 3.8s ease-in-out infinite; }
+.lake-stage .mission-person:hover .lake-character { filter: drop-shadow(0 3px 4px #70935c24); }
+.lake-leader .stage-robot { width: clamp(206px, 15cqw, 222px); height: clamp(206px, 15cqw, 222px); }
+.lake-leader h3 { display: inline-block; padding: 3px 16px; margin: -3px 0 0; background: #eff5e1ed; border: 1px solid #dce7c8; border-radius: 99px; color: #295b32; font-size: 16px; line-height: 1.5; font-weight: 600; }
+.lake-leader p { font-size: 13px; line-height: 1.65; color: #63765d; margin: 5px 0 0; }
+.lake-stage .mission-member { position: absolute; inset: 0; pointer-events: none; }
+.lake-connections { width: 100%; height: 100%; position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.lake-stage .mission-route { fill: none; stroke: #a7c590; stroke-width: 1.1; opacity: .7; vector-effect: non-scaling-stroke; }
+.lake-stage .mission-route.finished { opacity: .85; }
+.lake-stage .mission-route.broken { stroke: #c79a7b; stroke-dasharray: 4 5; }
+.lake-stage .lake-route-end { fill: #9ab780; }
+.lake-stage .mission-member.waiting .lake-route-end, .lake-stage .mission-member.unused .lake-route-end { fill: #bfceaf; }
+.lake-stage .selection-core { fill: none; stroke: #79a45f; stroke-width: 1.5; opacity: .9; vector-effect: non-scaling-stroke; }
+.lake-stage .dispatch-particle { fill: #719e56; stroke: #f8fcef; stroke-width: 1; }
+.lake-crew-position { position: absolute; top: var(--crew-top); left: var(--crew-x); width: 190px; transform: translateX(-50%); text-align: center; pointer-events: auto; }
+.lake-crew-position .stage-robot { margin-left: calc((190px - clamp(190px, 14.5cqw, 214px)) / 2); }
+.lake-stage .crew-name { display: inline-block; font-size: 18px; font-weight: 600; margin: -3px 0 0; padding: 2px 16px; line-height: 1.5; letter-spacing: .03em; background: #fafcf1eb; color: #335a31; border: 1px solid #e1e7c8; border-radius: 99px; }
+.lake-stage .crew-role { color: #60715f; font-size: 14px; margin: 4px 0 0; line-height: 1.6; }
+.lake-stage .mission-member.unused .stage-robot { opacity: .6; }
+.lake-stage .mission-member.unused .crew-name, .lake-stage .mission-member.unused .crew-role { opacity: .75; }
+.lake-stage .mission-job { border: 0; background: none; padding: 0; margin: 9px 0 0; border-radius: 99px; }
+.lake-state { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; font-weight: 400; line-height: 1.4; color: #6e8067; padding: 4px 9px; border: 1px solid transparent; border-radius: 99px; }
+.lake-state.running { background: #fff7df; border-color: #eddb9d; color: #946f21; }
+.lake-state.running>svg { animation: lake-turn 2.3s linear infinite; }
+.lake-state.success { color: #4c7e40; background: #eff6e7; border-color: #d9e6c9; }
+.lake-state.failed { color: #a06c48; background: #faf0e7; border-color: #eddbca; }
+.lake-stage .robot-speech { position: absolute; top: -25px; left: 50%; width: 172px; height: 37px; transform: translateX(-50%); overflow: visible; pointer-events: none; }
+.lake-leader>.robot-speech { left: calc(50% + 83px); top: 46px; transform: none; width: 265px; height: 57px; }
+.lake-stage .robot-speech-pop path { fill: #fafff5f7; stroke: #bed5aa; stroke-width: 1.1; filter: drop-shadow(0 2px 2px #375b3010); }
+.lake-stage .robot-speech-pop circle { fill: #83a764; }
+.lake-stage .robot-speech-pop text { fill: #3b643c; font-size: 14px; font-weight: 500; }
+.lake-leader .robot-speech-pop text { font-size: 12px; }
+.lake-stage:not(.is-paused) .robot-speech-pop { animation: lake-speech-enter .25s ease-out both; transform-origin: center bottom; transform-box: fill-box; }
+.lake-stage .mission-pan-hint { display: none; }
+
+.lake-rental-partner {
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  left: 25%;
+  width: 188px;
+  transform: translateX(-50%);
+  text-align: center;
+}
+.lake-stage .lake-rental-partner .stage-robot { width: 166px; height: 166px; }
+.lake-rental-image { display: block; width: 100%; height: 100%; object-fit: contain; }
+.lake-stage .lake-rental-partner .crew-name { font-size: 15px; padding-inline: 12px; background: #fff7eeeF; border-color: #e6cfb7; }
+.lake-rental-status { display: block; margin-top: 5px; }
+.lake-rental-status .lake-state.waiting { border-color: #d9e2d0; background: #fffef4df; }
+.lake-stage .lake-rental-partner > .robot-speech { top: 28px; left: calc(50% + 62px); width: 154px; height: 36px; transform: none; }
+.lake-rental-path { fill: none; stroke: #82a271; stroke-width: 1.25; stroke-dasharray: 4 4; opacity: .9; vector-effect: non-scaling-stroke; }
+.lake-rental-handoff.received .lake-rental-path { stroke-dasharray: none; stroke: #639057; }
+.lake-rental-handoff .dispatch-particle { fill: #7caf62; }
+
+.lake-review-rail { padding: 18px 15px 16px; position: relative; z-index: 4; background: #fffef9b8; border: 1px solid #e0e6d5b8; border-radius: 23px; box-shadow: 0 7px 20px #40583308, inset 0 1px #ffffff; }
+.lake-review-rail>h3 { display: flex; align-items: center; gap: 8px; color: #2b5136; font-size: 21px; font-weight: 600; margin: 0 7px 17px; }
+.lake-review-rail>h3>svg { color: #8caa5b; fill: #d9e5c2; transform: rotate(-14deg); }
+.lake-review-card { display: flex; align-items: center; width: 100%; min-height: 123px; padding: 10px 6px; gap: 3px; margin: 0 0 13px; background: linear-gradient(140deg, #fffefb, #fafbf3f2); border: 1px solid #e5e6d4; border-radius: 18px; text-align: left; box-shadow: 0 3px 10px #44543206; transition: border-color .2s, transform .2s, box-shadow .2s; }
+.lake-review-card:hover { border-color: #b4c79b; transform: translateY(-2px); box-shadow: 0 7px 16px #4c683614; }
+.lake-stage .lake-review-card>.stage-robot { flex: 0 0 112px; width: 112px; height: 112px; margin: 0; }
+.lake-review-card>div:last-child { min-width: 0; }
+.lake-review-card h4 { font-size: 15px; color: #2c5336; margin: 0; font-weight: 600; line-height: 1.7; }
+.lake-review-card p { font-size: 12px; color: #69765f; margin: 5px 0 8px; line-height: 1.6; }
+.lake-review-card .lake-state { padding: 2px 0; font-size: 12px; gap: 5px; }
+.lake-review-card .lake-state.success, .lake-review-card .lake-state.running, .lake-review-card .lake-state.failed { padding-inline: 7px; }
+.lake-review-card.running { border-color: #bdcf9f; box-shadow: 0 0 0 3px #dce8c947; }
+.lake-knowledge { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 56px; background: #f3f8e9eb; border: 1px solid #dce7cb; border-radius: 14px; padding: 12px; margin-top: 18px; color: #477733; }
+.lake-knowledge b { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.lake-knowledge .lake-state { margin-left: auto; font-size: 12px; padding: 2px 0; border: 0; background: transparent; gap: 4px; }
+.lake-output { display: flex; align-items: center; justify-content: center; gap: 15px; width: 100%; min-height: 86px; background: #fffef7d9; border: 1px dashed #bdc99e; border-radius: 16px; padding: 17px 12px; margin-top: 15px; text-align: left; color: #638748; }
+.lake-output h4 { margin: 0; font-size: 17px; font-weight: 600; color: #355a36; }
+.lake-output p { font-size: 12px; margin: 6px 0 0; line-height: 1.6; color: #69765f; }
+.lake-output.success { border-style: solid; background: #edf5e3; }
+.lake-output.running { border-style: solid; border-color: #c3d7a8; }
+.lake-query-note { padding: 25px 20px; background: #fbfdf6d9; border: 1px solid #e2e9d8; border-radius: 18px; color: #799267; }
+.lake-query-note h4 { font-size: 16px; color: #3c633c; margin: 14px 0 9px; }
+.lake-query-note p, .lake-query-note small { font-size: 14px; line-height: 1.8; color: #68785d; margin: 0; }
+.lake-query-note small { display: block; margin-top: 15px; color: #5d7f4e; }
+.lake-stage .mission-activity-line { display: flex; align-items: center; gap: 10px; padding: 14px 17px; margin: 0 18px 16px; border: 1px solid #e0e6d8; border-radius: 17px; background: #ffffffd9; min-width: 0; box-shadow: inset 0 1px #ffffff; }
+.lake-stage .mission-activity-line>i { width: 8px; height: 8px; border-radius: 50%; background: #5a9c42; flex-shrink: 0; }
+.lake-stage .mission-activity-line>b { color: #35573d; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.lake-stage .mission-activity-line>span { color: #5f7357; font-size: 14px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lake-stage .mission-activity-line>button { flex-shrink: 0; display: flex; align-items: center; gap: 4px; color: #39673d; background: none; border: 0; font-size: 13px; padding: 0; }
+.lake-stage .mission-activity-line>.lake-flow-button { margin-right: 10px; color: #6c815b; font-size: 12px; padding-right: 17px; border-right: 1px solid #e1e8d6; border-radius: 0; }
+.lake-flow-button .lake-state { font-size: 12px; border: 0; padding: 0; background: transparent; }
+.lake-stage.is-paused * { animation-play-state: paused !important; }
+.collaboration-view { width: 100%; max-width: 1480px; margin-inline: auto; }
+.run-overlay { height: 100dvh; }
+.run-overlay-body { min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; touch-action: auto; }
+.run-overlay-inner { max-width: 1480px; }
+.workspace-floral-overlay .execution-inspection { background: #fffff7f5; border-color: #cbdcc0; color: #456541; box-shadow: 0 12px 45px #2e553024; }
+.workspace-floral-overlay .execution-inspection>header { color: #42683d; border-color: #e3eadc; }
+.workspace-floral-overlay .execution-inspection>div { border-color: #e7eddf; color: #71836b; }
+.execution-agent-version { display: inline-block; margin-inline-start: 8px; font-size: .85em; font-weight: 600; white-space: nowrap; }
+.workspace-floral-overlay .execution-detail-list>button { background: #fffff6df; border-color: #dfe8d5; color: #57724d; }
+@keyframes lake-robot-float { 50% { transform: translateY(-3px); } }
+@keyframes lake-robot-nod { 0%, 100% { transform: rotate(-.5deg); } 40% { transform: rotate(1deg); } 70% { transform: rotate(-1deg); } }
+@keyframes lake-breathe { 50% { opacity: .4; } }
+@keyframes lake-turn { to { transform: rotate(360deg); } }
+@keyframes lake-speech-enter { from { opacity: 0; transform: translateY(4px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@container (max-width: 1270px) {
+  .lake-workspace { grid-template-columns: minmax(0, 1fr); padding-right: 14px; }
+  .lake-progress { max-width: none; }
+  .lake-review-rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin: 0 8px 18px; }
+  .lake-review-rail>h3 { grid-column: 1/-1; margin-bottom: 0; }
+  .lake-review-card, .lake-knowledge, .lake-output { margin: 0; }
+  .lake-review-rail .lake-query-note { grid-column: 1/-1; }
+}
+@media (max-width: 1180px) {
+  .lake-workspace { grid-template-columns: minmax(0, 1fr); padding-right: 14px; }
+  .lake-progress { max-width: none; }
+  .lake-review-rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; margin: 0 8px 18px; }
+  .lake-review-rail>h3 { grid-column: 1/-1; margin-bottom: 0; }
+  .lake-review-card, .lake-knowledge, .lake-output { margin: 0; }
+  .lake-review-rail .lake-query-note { grid-column: 1/-1; }
+}
+@container (max-width: 600px) {
+  .lake-review-rail { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 650px) {
+  .lake-stage { border-radius: 22px; }
+  .lake-stage .mission-heading { padding: 22px 18px 12px; gap: 10px; align-items: flex-start; }
+  .lake-stage .mission-heading h2 { font-size: 22px; }
+  .lake-stage .mission-heading p { font-size: 13px; margin-top: 6px; }
+  .lake-stage .mission-live { padding: 7px 9px; font-size: 12px; gap: 6px; }
+  .lake-stage .mission-live>svg { width: 15px; height: 15px; }
+  .lake-heading-status { gap: 7px; }
+  .lake-team-count { font-size: 12px; gap: 4px; }
+  .lake-team-count>span { display: none; }
+  .lake-progress { padding: 10px 12px 5px; }
+  .lake-progress b { font-size: 12px; }
+  .lake-progress button { padding-inline: 0; }
+  .lake-stage .mission-pan-hint { display: block; margin: 0; padding: 9px 14px; font-size: 12px; color: #657b56; text-align: center; }
+  .lake-workspace { padding-inline: 0; }
+  .lake-review-rail { grid-template-columns: minmax(0, 1fr); margin: 0 12px 16px; padding: 16px 12px; gap: 12px; }
+  .lake-review-rail>h3 { font-size: 19px; }
+  .lake-stage .lake-review-card>.stage-robot { width: 102px; height: 102px; flex-basis: 102px; }
+  .lake-review-card { padding: 8px 10px; }
+  .lake-review-card h4 { font-size: 16px; }
+  .lake-review-card p { font-size: 13px; }
+  .lake-knowledge { padding-inline: 10px; gap: 7px; }
+  .lake-knowledge b { font-size: 14px; }
+  .lake-stage .mission-activity-line { margin-inline: 12px; padding: 13px; flex-wrap: wrap; }
+  .lake-stage .mission-activity-line>span { flex-basis: calc(100% - 95px); }
+  .lake-stage .mission-activity-line>button { margin-left: auto; font-size: 13px; }
+  .lake-stage .mission-activity-line>.lake-flow-button { margin-right: 0; margin-left: 0; padding-right: 12px; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lake-stage *, .lake-stage *::before { animation: none !important; transition: none !important; }
+  .lake-stage .dispatch-particle { display: none; }
+}
+:root[data-reduce-motion="true"] .lake-stage *, :root[data-reduce-motion="true"] .lake-stage *::before { animation: none !important; transition: none !important; }
+:root[data-reduce-motion="true"] .lake-stage .dispatch-particle { display: none; }

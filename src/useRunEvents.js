@@ -1,12 +1,12 @@
 import {startTransition,useEffect,useRef} from 'react';
-import {api} from './services/api';
+import {api,API_BASE} from './services/api';
 const terminal=new Set(['completed','waiting_user','failed','cancelled']);
 export default function useRunEvents({run,sessionId,busy,setRun,onFinish}){
  const current=useRef();current.current={run,setRun,onFinish};
  useEffect(()=>{
   if(!run?.id||!busy)return;
   const runId=run.id,cursor=run.events?.at(-1)?.sequence||0;
-  const stream=new EventSource('/api/runs/'+runId+'/events?compact=true&after='+cursor);
+  const stream=new EventSource(API_BASE+'/runs/'+runId+'/events?compact=true&after='+cursor);
   let queue=[],batchTimer,lastActivity=Date.now(),closed=false,finished=false,polling=false;
   function flush(){clearTimeout(batchTimer);batchTimer=null;if(closed||!queue.length)return;const batch=queue;queue=[];startTransition(()=>current.current.setRun(previous=>{
    if(!previous||previous.id!==runId)return previous;

@@ -5,7 +5,7 @@ from datetime import datetime,timezone
 from .contracts import Plan
 from .store import uid
 
-TTL={'traffic':300,'weather':600,'hotel':7200,'spots':7200,'food':7200}
+TTL={'traffic':300,'weather':600,'hotel':7200,'spots':7200,'food':7200,'knowledge':86400}
 MAX_BUDGET_OVERRUN_CENTS=40000
 
 def source_plan(store,run):
@@ -15,9 +15,9 @@ def source_plan(store,run):
         record=store.get('plans',context['source_plan_id'])
         if record['session_id']!=run['session_id'] or record['run_id']!=context.get('source_run_id'):return None
         old=store.get('runs',record['run_id'])
-        ignore={'budget_cents','version','source_message_ids','confirmed'}
-        old_req={**old['requirements'],'transport_mode':old['requirements'].get('transport_mode','rail')}
-        new_req={**run['requirements'],'transport_mode':run['requirements'].get('transport_mode','rail')}
+        ignore={'budget_cents','budget_policy','version','source_message_ids','confirmed','preferences','hard_constraints','departure','returning','people','rooms'}
+        old_req={'transport_mode':'rail','rental_car':False,**old['requirements']}
+        new_req={'transport_mode':'rail','rental_car':False,**run['requirements']}
         if {k:v for k,v in old_req.items() if k not in ignore}!={k:v for k,v in new_req.items() if k not in ignore}:return None
         return record
     except KeyError:return None
@@ -25,6 +25,9 @@ def source_plan(store,run):
 def reuse_queries(store,run,tasks,emit):
     record=source_plan(store,run)
     if not record:return tasks,[]
+    ignored={'budget_cents','budget_policy','version','source_message_ids','confirmed'}
+    if {k:v for k,v in {'rental_car':False,**record['plan']['requirements']}.items() if k not in ignored}!={k:v for k,v in {'rental_car':False,**run['requirements']}.items() if k not in ignored}:
+        return tasks,[]
     old=store.get('runs',record['run_id']);snap=run.get('platform_snapshot',{});prior=old.get('platform_snapshot',{})
     if old['tool_snapshot']!=run['tool_snapshot'] or any(snap.get(k)!=prior.get(k) for k in ('agents','workflows','settings')):return tasks,[]
     # Reusing an intermediate node could bypass its updated dependency inputs.
@@ -65,10 +68,13 @@ def reuse_queries(store,run,tasks,emit):
 
 def continue_plan(record,req,evidence):
     if not record:return None
+    if any(record['plan']['requirements'].get(k)!=req.model_dump(mode='json')[k] for k in ('departure','returning','people','rooms')):
+        return None
     if record.get('status') in ('budget_blocked','driving_confirmation') or not record['plan'].get('activities'):return None
     old_mode=record['plan'].get('requirements',{}).get('transport_mode','rail')
     if old_mode!=req.transport_mode:return None
-    data=copy.deepcopy(record['plan'])
+    from .planning_candidates import planning_view
+    data=planning_view(Plan.model_validate(record['plan'])).model_dump(mode='json')
     evidence=[item if isinstance(item,dict) else item.model_dump(mode='json') for item in evidence]
     if req.transport_mode=='driving':
         from .driving import evidence_driving,driving_costs
@@ -95,7 +101,7 @@ def continue_plan(record,req,evidence):
         return data
     from .railway import evidence_rail,recommended_rail_cost
     journeys,notes=evidence_rail(evidence)
-    data=copy.deepcopy(record['plan']);old={s['id']:s for j in data.get('rail_journeys',[]) for s in j['segments']}
+    old={s['id']:s for j in data.get('rail_journeys',[]) for s in j['segments']}
     def key(s):return tuple(str(s.get(k)) for k in ('train_code','from_station','to_station','departure','arrival'))
     fresh={key(s.model_dump(mode='json')):s.id for j in journeys for s in j.segments}
     old_selected={key(s) for j in data.get('rail_journeys',[]) if j['recommended'] for s in j['segments']}
@@ -130,7 +136,8 @@ def cost_category(c):
 
 def guard_repair(plan,baseline,report):
     if not baseline:return report
-    old=Plan.model_validate(baseline);issues=[]
+    from .journey_time import mainline_activities
+    old=mainline_activities(Plan.model_validate(baseline),plan.requirements);issues=[]
     if plan.time_skeleton:
         from .journey_time import normalize
         old=normalize(old,plan.requirements)
@@ -173,7 +180,7 @@ def guard_repair(plan,baseline,report):
             row['id'] for row in plan.time_skeleton.get('pending_actions',[])}:
             from .journey_time import protected
             if not protected(a,plan.requirements):continue
-        if anchor(a) and not a.rail_segment_id:
+        if anchor(a) and not a.rail_segment_id and not movable_logistics(a):
             if not other or (a.start,a.end)!=(other.start,other.end):fail('REPAIR_FIXED_CHANGED',f'「{a.title}」是固定事项，不能删除或移动其已确认时间')
         elif required_activity(a,old.requirements) and not a.rail_segment_id and not other and not movable_logistics(a):
             if not any(x.location and x.location==a.location and x.title==a.title for x in plan.activities):fail('REPAIR_REQUIRED_REMOVED',f'修复删除了必须保留的「{a.title}」')
@@ -201,12 +208,24 @@ def recover_costs(plan, baseline, report, req):
 
 def repair_rank(report):
     failures=[i['code'] for i in report['issues'] if i['status']=='fail']
-    return (sum(code!='BUDGET_EXCEEDED' for code in failures),len(failures),max(0,-report['remaining_cents']))
+    critical=sum(code.startswith(('RAIL_','DRIVING_','INTENT_','WEATHER_','REPAIR_FIXED','REPAIR_REQUIRED'))
+                 or code in ('CONSTRAINT_CHANGED','PREFERENCE_VIOLATION') for code in failures)
+    unknowns=sum(i['status']=='unknown' for i in report['issues'])
+    deterministic=sum(code!='BUDGET_EXCEEDED' and not code.startswith('SEMANTIC_') for code in failures)
+    return (critical,deterministic,len(failures),
+            unknowns,max(0,-report['remaining_cents']))
 
 
 def fingerprint(plan):
     data=plan.model_dump(mode='json')
-    semantic={'activities':[{k:a.get(k) for k in ('id','title','start','end','location','travel_mode','transfer_minutes','buffer_minutes','rail_segment_id','fixed_time')} for a in data['activities']],'costs':data['costs']}
+    activities=[{k:a.get(k) for k in ('start','end','location','city','travel_mode','transfer_minutes',
+                                    'buffer_minutes','rail_segment_id','driving_journey_id','fixed_time','optional',
+                                    'weather_exposure','weather_precautions','includes_transfer')}
+                for a in data['activities']]
+    costs=[{k:c.get(k) for k in ('label','unit_cents','quantity','basis','category','reliability','evidence_ids')}
+           for c in data['costs']]
+    semantic={'activities':sorted(activities,key=lambda a:json.dumps(a,sort_keys=True)),
+              'costs':sorted(costs,key=lambda c:json.dumps(c,sort_keys=True))}
     return hashlib.sha256(json.dumps(semantic,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
 
 def strategy(report,attempts):
@@ -214,6 +233,8 @@ def strategy(report,attempts):
     if any(c.startswith('WEATHER_') for c in codes):family='weather';choices=['替换受天气影响的户外活动','改为室内或住宿休息并重核费用','重排当天动线和天气备选']
     elif any(c.startswith(('REPAIR_','COST_')) or c=='DUPLICATE_COST' for c in codes):family='calculation';choices=['恢复遗漏费用并核对数量与来源','保留完整费用，采用查询支持的替代项目','重新核算全部费用与必要支出']
     elif 'BUDGET_EXCEEDED' in codes:family='budget';choices=['核对费用数量及重复计费','比较查询支持的住宿和交通替代项','精简可选收费活动并重排动线']
+    elif any(c.startswith('SEMANTIC_') for c in codes):family='semantic';choices=['根据复核意见修正活动与正文中的具体不一致','重新核对涉及的用户偏好、地点和行程叙事','保留已确认事实并重新整理受影响的安排']
+    elif codes & {'SCHEDULE_CONTENT_SPARSE','SCHEDULE_VISIT_TOO_SHORT','SCHEDULE_MEAL_MISSING','SCHEDULE_LONG_WALK'}:family='content';choices=['按每日可用窗口补齐主要景点与用餐，并改用更合适的接驳','选择同区域景点和就近用餐，保留合理现场游览时间','按每天两个主要景点重新编排，不用酒店休息或交通凑数']
     else:family='schedule';choices=['重排接驳与前后活动衔接','调整活动顺序与就近动线','缩短或删减可选绕行，保留固定事项']
     index=min(sum(a.get('strategy_family')==family for a in attempts),len(choices)-1)
     return family,choices[index]

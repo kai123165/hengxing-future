@@ -53,7 +53,7 @@ def test_correcting_taxi_block_keeps_entry_time_before_real_train():
 
 def test_agent_chooses_verified_driving_alternative_with_fare_pending(monkeypatch):
     models=[];tools=[]
-    req_data={**REQ,'budget_cents':300000}
+    req_data={**REQ,'budget_cents':300000,'hard_constraints':['火车站已预约固定出发，酒店已预约会议']}
     class Model:
         async def json(self,prompt,data,**kwargs):
             models.append(data)
@@ -61,7 +61,7 @@ def test_agent_chooses_verified_driving_alternative_with_fare_pending(monkeypatc
                 p=fixture_plan(Requirements(**data['requirements']),data['version'],'normal')
                 a,b=p.activities[:2];a.title='市区出发';a.location='火车站';a.end=a.start+timedelta(minutes=30)
                 a.fixed_time=True
-                b.location='酒店';b.title='酒店寄存行李并短暂休整';b.start=a.end+timedelta(minutes=30);b.end=b.start+timedelta(minutes=30);b.travel_mode='walking';b.buffer_minutes=0
+                b.location='酒店';b.title='酒店参加会议';b.start=a.end+timedelta(minutes=30);b.end=b.start+timedelta(minutes=30);b.travel_mode='walking';b.buffer_minutes=0
                 b.reservation='已预约';b.fixed_time=True
                 return p.model_dump(mode='json')
             target=next(t for t in data['diagnostic']['repair_targets'] if t['code']=='TRANSFER_BUFFER_SHORT')
@@ -86,7 +86,8 @@ def test_agent_chooses_verified_driving_alternative_with_fare_pending(monkeypatc
         sid=c.post('/api/sessions').json()['id']
         run=c.post(f'/api/sessions/{sid}/runs',json={'requirements':req_data,'request_id':'change-method'}).json()
         run=wait(c,run['id'])
-        assert run['status']=='completed' and len(models)==2
+        assert run['status']=='completed' and len(models)==1
+        assert any(event['event_type']=='schedule.solved' for event in run['events'])
         assert tools.count('maps_direction_driving')==2  # Both directions are distinct matrix entries.
         assert not any(m.get('kind')=='negotiation' for m in c.get(f'/api/sessions/{sid}').json()['messages'])
         latest=max(run['plans'],key=lambda p:p['plan']['version'])

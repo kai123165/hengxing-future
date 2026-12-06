@@ -1,0 +1,195 @@
+.roadbook-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+  padding: 9px 11px;
+  border: 1px solid #fff;
+  border-radius: 16px;
+  background: #fffef8f5;
+  box-shadow: var(--collection-shadow);
+}
+.roadbook-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 0 12px;
+  color: #4c745c;
+  border: 1px solid #d9e5d4;
+  border-radius: 11px;
+  background: #fff;
+}
+.roadbook-search svg { flex: none; }
+.roadbook-search:focus-within { border-color: #57876a; }
+.roadbook-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  color: #244937;
+  font: inherit;
+}
+.roadbook-result-count { color: var(--collection-muted); font-size: 13px; white-space: nowrap; }
+.roadbook-toolbar select { width: auto; min-width: 108px; border-radius: 11px; }
+.roadbook-grid {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 16px;
+}
+.roadbook-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #fffffff0;
+  border-radius: 19px;
+  background: var(--collection-paper);
+  box-shadow: var(--collection-shadow);
+}
+.roadbook-cover {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  min-height: 146px;
+  overflow: hidden;
+  padding: 40px 17px 16px;
+  color: #214b3a;
+  background: radial-gradient(ellipse at 74% 14%,#faffea 0%,transparent 58%),
+    radial-gradient(ellipse at 96% 108%,#a4d2c0 0%,transparent 63%),linear-gradient(110deg,#e7f1d8,#d4ead9);
+}
+.roadbook-cover[data-photo="true"] { color: #fffefa; background: #375c58; }
+.roadbook-cover img {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.roadbook-cover[data-photo="true"]::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(4deg,#102c2de8 0%,#17332f66 51%,#193d3d05 90%);
+  content: "";
+}
+.roadbook-cover-compass { position: absolute; top: 18px; right: 19px; color: #497c6459; rotate: -10deg; pointer-events: none; }
+.roadbook-cover-copy { position: relative; min-width: 0; }
+.roadbook-cover h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 0;
+  font-size: clamp(21px,2.15vw,30px);
+  font-weight: 690;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+}
+.roadbook-cover p { margin: 7px 0 0; color: inherit; font-size: 13px; line-height: 1.3; }
+.roadbook-status {
+  position: absolute;
+  top: 12px;
+  left: 15px;
+  padding: 5px 9px;
+  border: 1px solid #ecdec1;
+  border-radius: 99px;
+  color: #735523;
+  background: #fff6e5;
+  font-size: 12px;
+}
+.roadbook-card-content { flex: 1; display: grid; align-content: start; gap: 8px; padding: 13px 16px 10px; }
+.roadbook-trip-info { display: flex; flex-wrap: wrap; gap: 6px 15px; font-size: 13px; color: #385d48; }
+.roadbook-trip-info:empty { display: none; }
+.roadbook-trip-info span { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow-wrap: anywhere; }
+.roadbook-trip-info svg { flex: none; color: #5b8368; }
+.roadbook-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 0;
+  color: var(--collection-muted);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.roadbook-generated { margin: 0; color: #596f62; font-size: 12px; font-variant-numeric: tabular-nums; }
+.roadbook-card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 14px;
+  padding: 8px 0 11px;
+  border-top: 1px solid #e1eadb;
+}
+.roadbook-card footer button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  color: #3c664c;
+  font-size: 13px;
+}
+.roadbook-card footer .roadbook-open { color: #195038; font-weight: 650; background: #e9f2dc; }
+.roadbook-open:not(:disabled)::after { position: absolute; z-index: 1; inset: 0; content: ""; }
+.roadbook-card footer .roadbook-route { position: relative; z-index: 2; }
+.roadbook-card footer button:hover:not(:disabled) { color: #164d36; background: #dcebd3; }
+.roadbook-card footer button:disabled { opacity: .55; }
+.roadbook-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 34px 18px;
+  border: 1px solid #fff;
+  border-radius: 20px;
+  color: #274b39;
+  background: var(--collection-paper);
+  text-align: center;
+}
+.roadbook-empty :is(h2,p) { margin: 0; }
+.roadbook-empty h2 { font-size: 20px; }
+.roadbook-empty p { color: var(--collection-muted); font-size: 14px; }
+.roadbook-photo-credit {
+  display: inline-flex;
+  width: fit-content;
+  margin: 13px 0 0;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: #fffef8f5;
+  color: #426751;
+  font-size: 12px;
+}
+
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  html:not([data-reduce-motion="true"]) .roadbook-card {
+    transition: box-shadow .25s ease, translate .25s cubic-bezier(.2,.8,.25,1.2);
+  }
+  html:not([data-reduce-motion="true"]) .roadbook-card:hover {
+    translate: 0 -3px;
+    box-shadow: 0 12px 28px #365e4220;
+  }
+  html:not([data-reduce-motion="true"]) .roadbook-cover img { transition: scale .38s ease; }
+  html:not([data-reduce-motion="true"]) .roadbook-card:hover img { scale: 1.035; }
+}
+@media (max-width:1150px) {
+  .roadbook-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px; }
+}
+@media (max-width:700px) {
+  .roadbook-grid { grid-template-columns: minmax(0,1fr); }
+  .roadbook-toolbar { grid-template-columns: minmax(0,1fr) auto; gap: 7px; margin: 11px 0; }
+  .roadbook-search { grid-column: 1 / -1; }
+  .roadbook-cover { min-height: 124px; }
+}

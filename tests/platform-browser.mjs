@@ -5,7 +5,8 @@ try{
  const page=await browser.newPage({viewport:{width:1440,height:1050}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const fields=['id','name','role','capabilities','prompt','model_name','tool_ids','enabled','capacity','priority','memory_scope','memory_turns'];
  const spec=(id,name,capabilities)=>({id,name,role:id==='planner'?'planner':'specialist',capabilities,prompt:'',model_name:'',tool_ids:[],enabled:true,capacity:1,priority:0,memory_scope:'task',memory_turns:3,version:1,updated_at:'2030-01-01'});
- const state={agents:[spec('planner','小序',[]),spec('weather','天气查询官',['weather'])],workflows:[{id:'travel-default',name:'默认旅行查询',description:'并行查询',version:1,root:{id:'q',kind:'parallel',children:[{id:'w',kind:'task',capability:'weather'}]}}],settings:{version:1,workflow_id:'travel-default',global_concurrency:3,run_concurrency:3,max_attempts:2,repair_rounds:3},runtime:{active:0,waiting:0,per_agent:{}}};
+ const state={agents:[spec('planner','小序',[]),spec('weather','天气查询官',['weather']),
+  {...spec('validator','明鉴',[]),role:'validator'},{...spec('semantic_reviewer','知微',[]),role:'semantic_reviewer'}],workflows:[{id:'travel-default',name:'默认旅行查询',description:'并行查询',version:1,root:{id:'q',kind:'parallel',children:[{id:'w',kind:'task',capability:'weather'}]}}],settings:{version:1,workflow_id:'travel-default',global_concurrency:3,run_concurrency:3,max_attempts:2,repair_rounds:3},runtime:{active:0,waiting:0,per_agent:{}}};
  const versions={};for(const a of state.agents)versions['agent/'+a.id]=[structuredClone(a)];for(const w of state.workflows)versions['workflow/'+w.id]=[structuredClone(w)];
  const session={id:'platform-test',title:'平台交互测试',messages:[],run_id:null};
  await page.route('**/api/**',route=>{const request=route.request(),url=new URL(request.url()),p=url.pathname;let v;
@@ -20,7 +21,27 @@ try{
   return route.fulfill({json:structuredClone(v)});
  });
  await page.goto('http://127.0.0.1:8000/#workspace',{waitUntil:'networkidle'});await page.locator('.primary-sidebar nav').getByRole('button',{name:'智能体成员',exact:true}).click();
- await expect(page.getByRole('heading',{name:'智能体成员与编排'})).toBeVisible();await page.getByRole('button',{name:'注册 Agent',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'智能体成员与编排'})).toBeVisible();
+ const reviewers=page.getByRole('region',{name:'内置校验与复核'});
+ await expect(reviewers.getByRole('heading',{name:'明鉴 · 独立校验'})).toBeVisible();
+ await expect(reviewers.getByRole('heading',{name:'知微 · 语义复核'})).toBeVisible();
+ await expect(page.locator('.platform-member')).toHaveCount(state.agents.length-2);
+ await reviewers.getByRole('button',{name:'编辑明鉴'}).click();
+ const validatorForm=page.getByRole('dialog',{name:'Agent配置',exact:true});
+ await expect(validatorForm.getByLabel('模型名称')).toHaveCount(0);
+ await expect(validatorForm.getByText(/程序规则核对/)).toBeVisible();
+ await validatorForm.getByRole('button',{name:'关闭配置'}).click();
+ await reviewers.getByRole('button',{name:'编辑知微'}).click();
+ const reviewerForm=page.getByRole('dialog',{name:'Agent配置',exact:true});
+ await expect(reviewerForm.getByText('承接能力',{exact:true})).toHaveCount(0);
+ await reviewerForm.getByLabel('模型名称').fill('reviewer-test');
+ await reviewerForm.getByRole('button',{name:'保存并发布',exact:true}).click();
+ await expect(reviewerForm).toHaveCount(0);
+ await expect(reviewers.getByText('v2',{exact:true})).toBeVisible();
+ await reviewers.getByRole('button',{name:'查看协同',exact:true}).click();
+ await expect(page.getByRole('region',{name:'实时任务协同'})).toBeVisible();
+ await page.locator('.primary-sidebar nav').getByRole('button',{name:'智能体成员',exact:true}).click();
+ await page.getByRole('button',{name:'注册 Agent',exact:true}).click();
  let dialog=page.getByRole('dialog',{name:'Agent配置',exact:true});await dialog.getByLabel('唯一 ID',{exact:true}).fill('traffic-backup');await dialog.getByLabel('名称',{exact:true}).fill('交通备选官');await dialog.getByLabel('角色提示词',{exact:true}).fill('第一版查询指导');await dialog.getByRole('button',{name:'保存并发布',exact:true}).click();
  let card=page.locator('.platform-card').filter({has:page.getByRole('heading',{name:'交通备选官',exact:true})});await expect(card).toContainText('v1');
  await card.getByRole('button',{name:'编辑',exact:true}).click();dialog=page.getByRole('dialog',{name:'Agent配置',exact:true});await dialog.getByLabel('角色提示词',{exact:true}).fill('第二版查询指导');await dialog.getByRole('button',{name:'保存并发布',exact:true}).click();await expect(card).toContainText('v2');
